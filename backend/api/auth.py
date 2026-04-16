@@ -49,7 +49,7 @@ def require_admin(user: dict = Depends(get_current_user)) -> dict:
 
 def list_users() -> list[dict]:
     return [
-        {"username": u, "role": d["role"]}
+        {"username": u, "role": d["role"], "accessible_collections": ROLE_ACCESSIBLE_COLLECTIONS[d["role"]]}
         for u, d in _users.items()
     ]
 
@@ -60,7 +60,7 @@ def create_user(username: str, password: str, role: str) -> dict:
     if username in _users:
         raise HTTPException(status_code=409, detail=f"User '{username}' already exists")
     _users[username] = {"password": password, "role": role}
-    return {"username": username, "role": role}
+    return {"username": username, "role": role, "accessible_collections": ROLE_ACCESSIBLE_COLLECTIONS[role]}
 
 
 def delete_user(username: str) -> None:

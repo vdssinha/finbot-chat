@@ -1,0 +1,26 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+
+@layer base {
+  * { box-sizing: border-box; }
+  body {
+    @apply bg-slate-100 text-slate-900 font-sans;
+    -webkit-font-smoothing: antialiased;
+  }
+}
+
+@layer utilities {
+  .scrollbar-thin::-webkit-scrollbar { width: 4px; }
+  .scrollbar-thin::-webkit-scrollbar-track { @apply bg-transparent; }
+  .scrollbar-thin::-webkit-scrollbar-thumb { @apply bg-slate-300 rounded-full; }
+
+  .prose-finbot p { @apply mb-2 last:mb-0; }
+  .prose-finbot ul { @apply list-disc pl-5 mb-2; }
+  .prose-finbot ol { @apply list-decimal pl-5 mb-2; }
+  .prose-finbot code { @apply bg-slate-100 text-slate-700 px-1 py-0.5 rounded text-sm font-mono; }
+  .prose-finbot pre { @apply bg-slate-100 p-3 rounded-lg overflow-x-auto mb-2 text-sm; }
+  .prose-finbot strong { @apply font-semibold; }
+}

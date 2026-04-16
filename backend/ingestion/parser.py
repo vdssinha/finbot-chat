@@ -1,6 +1,7 @@
 import uuid
 from pathlib import Path
 
+import pandas as pd
 from docling.document_converter import DocumentConverter
 from docling.chunking import HierarchicalChunker
 
@@ -31,8 +32,59 @@ def _page_number(doc_items: list) -> int:
     return 1
 
 
+_CSV_ROWS_PER_CHUNK = 10
+
+
+def _parse_csv(file_path: str, collection: str, access_roles: list[str]) -> list[dict]:
+    filename = Path(file_path).name
+    df = pd.read_csv(file_path)
+    chunks: list[dict] = []
+
+    parent_id = str(uuid.uuid5(uuid.NAMESPACE_DNS, f"{filename}:table"))
+    chunks.append({
+        "id":   parent_id,
+        "text": f"{filename} columns: {', '.join(df.columns.tolist())}",
+        "metadata": {
+            "source_document": filename,
+            "collection":      collection,
+            "access_roles":    access_roles,
+            "section_title":   filename,
+            "page_number":     1,
+            "chunk_type":      "heading",
+            "parent_chunk_id": None,
+            "is_parent":       True,
+        },
+    })
+
+    for i in range(0, len(df), _CSV_ROWS_PER_CHUNK):
+        rows = df.iloc[i : i + _CSV_ROWS_PER_CHUNK]
+        text = "\n".join(
+            ", ".join(f"{col}: {val}" for col, val in row.items())
+            for _, row in rows.iterrows()
+        )
+        chunks.append({
+            "id":   str(uuid.uuid4()),
+            "text": text,
+            "metadata": {
+                "source_document": filename,
+                "collection":      collection,
+                "access_roles":    access_roles,
+                "section_title":   filename,
+                "page_number":     1,
+                "chunk_type":      "table",
+                "parent_chunk_id": parent_id,
+                "is_parent":       False,
+            },
+        })
+
+    return chunks
+
+
 def parse_and_chunk(file_path: str, collection: str, access_roles: list[str]) -> list[dict]:
-    """Parse a document with Docling and return a flat list of chunk dicts ready for Qdrant."""
+    """Parse any supported document and return a flat list of chunk dicts ready for Qdrant."""
+    if Path(file_path).suffix.lower() == ".csv":
+        return _parse_csv(file_path, collection, access_roles)
+
     result = _converter.convert(file_path)
     raw_chunks = list(_chunker.chunk(result.document))
     filename = Path(file_path).name

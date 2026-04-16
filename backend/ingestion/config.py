@@ -5,6 +5,16 @@ COLLECTION_ACCESS_ROLES = {
     "marketing":   ["marketing", "c_level"],
 }
 
+# Maps data directory names to their logical collection name.
+# Add any new source directories here.
+DIR_TO_COLLECTION = {
+    "general":     "general",
+    "hr":          "general",   # HR data lives under the general collection
+    "finance":     "finance",
+    "engineering": "engineering",
+    "marketing":   "marketing",
+}
+
 ROLE_ACCESSIBLE_COLLECTIONS = {
     "employee":    ["general"],
     "finance":     ["general", "finance"],

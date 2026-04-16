@@ -14,6 +14,7 @@ from qdrant_client.models import Distance, PointStruct, VectorParams
 
 from .config import (
     COLLECTION_ACCESS_ROLES,
+    DIR_TO_COLLECTION,
     EMBED_BATCH_SIZE,
     EMBEDDING_DIM,
     EMBEDDING_MODEL,
@@ -26,7 +27,7 @@ load_dotenv()
 _openai = OpenAI()
 _qdrant = QdrantClient(url=os.getenv("QDRANT_URL", "http://localhost:6333"))
 
-SUPPORTED_EXTENSIONS = {".pdf", ".md", ".docx"}
+SUPPORTED_EXTENSIONS = {".pdf", ".md", ".docx", ".csv"}
 
 
 def _ensure_collection() -> None:
@@ -67,9 +68,9 @@ def ingest_file(file_path: str, collection: str) -> None:
 
 def ingest_directory(directory: str) -> None:
     path = Path(directory)
-    collection = path.name
-    if collection not in COLLECTION_ACCESS_ROLES:
-        raise ValueError(f"Unknown collection '{collection}'. Must be one of {list(COLLECTION_ACCESS_ROLES)}")
+    collection = DIR_TO_COLLECTION.get(path.name)
+    if collection is None:
+        raise ValueError(f"Unknown directory '{path.name}'. Must be one of {list(DIR_TO_COLLECTION)}")
 
     files = [f for f in path.iterdir() if f.suffix.lower() in SUPPORTED_EXTENSIONS]
     if not files:
@@ -83,10 +84,10 @@ def ingest_directory(directory: str) -> None:
 
 def ingest_all(data_raw_dir: str = "data") -> None:
     _ensure_collection()
-    for collection in COLLECTION_ACCESS_ROLES:
-        collection_path = Path(data_raw_dir) / collection
-        if collection_path.exists():
-            ingest_directory(str(collection_path))
+    for dir_name in DIR_TO_COLLECTION:
+        dir_path = Path(data_raw_dir) / dir_name
+        if dir_path.exists():
+            ingest_directory(str(dir_path))
 
 
 if __name__ == "__main__":

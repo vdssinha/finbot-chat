@@ -1,5 +1,51 @@
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
+*.pyo
+*.pyd
+*.egg-info/
+*.egg
+dist/
+build/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment variables
 .env
+.env.local
+.env.*.local
+
+# Testing & coverage
+.pytest_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Node / Frontend
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.npm/
+
+# macOS
 .DS_Store
+
+# IDEs
 .idea/
+.vscode/
+*.swp
+*.swo
+
+# Qdrant local storage (if running without Docker)
+qdrant_storage/
+
+# Evaluation outputs (generated, not source)
+data/eval/results.json
+data/eval/ablation_results.json

@@ -12,7 +12,8 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from langchain_openai import ChatOpenAI, OpenAIEmbeddings
+from langchain_groq import ChatGroq
+from langchain_community.embeddings import FastEmbedEmbeddings
 from ragas import EvaluationDataset, evaluate
 from ragas.dataset_schema import SingleTurnSample
 from ragas.metrics.collections import (
@@ -64,9 +65,9 @@ def evaluate_standard(session_prefix: str = "eval") -> dict:
             reference=item["ground_truth"],
         ))
 
-    dataset = EvaluationDataset(samples=samples)
-    llm       = ChatOpenAI(model="gpt-4o-mini")
-    embeddings = OpenAIEmbeddings(model="text-embedding-3-small")
+    dataset    = EvaluationDataset(samples=samples)
+    llm        = ChatGroq(model="llama-3.3-70b-versatile", api_key=os.getenv("GROQ_API_KEY"))
+    embeddings = FastEmbedEmbeddings(model_name="BAAI/bge-small-en-v1.5")
 
     print("Running RAGAs evaluation...")
     scores = evaluate(dataset=dataset, metrics=METRICS, llm=llm, embeddings=embeddings)

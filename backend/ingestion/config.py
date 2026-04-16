@@ -24,7 +24,7 @@ ROLE_ACCESSIBLE_COLLECTIONS = {
 }
 
 QDRANT_COLLECTION = "finbot_documents"
-EMBEDDING_MODEL   = "text-embedding-3-small"
-EMBEDDING_DIM     = 1536
+EMBEDDING_MODEL   = "BAAI/bge-small-en-v1.5"   # local FastEmbed model, no API key needed
+EMBEDDING_DIM     = 384
 EMBED_BATCH_SIZE  = 100
-LLM_MODEL         = "gpt-4o-mini"
+LLM_MODEL         = "llama-3.3-70b-versatile"   # served via Groq

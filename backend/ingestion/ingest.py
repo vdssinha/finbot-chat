@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from dotenv import load_dotenv
-from openai import OpenAI
+from fastembed import TextEmbedding
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, VectorParams
 
@@ -24,8 +24,8 @@ from .parser import parse_and_chunk
 
 load_dotenv()
 
-_openai = OpenAI()
-_qdrant = QdrantClient(url=os.getenv("QDRANT_URL", "http://localhost:6333"))
+_embedder = TextEmbedding(model_name=EMBEDDING_MODEL)
+_qdrant   = QdrantClient(url=os.getenv("QDRANT_URL", "http://localhost:6333"))
 
 SUPPORTED_EXTENSIONS = {".pdf", ".md", ".docx", ".csv"}
 
@@ -41,8 +41,7 @@ def _ensure_collection() -> None:
 
 
 def _embed(texts: list[str]) -> list[list[float]]:
-    response = _openai.embeddings.create(model=EMBEDDING_MODEL, input=texts)
-    return [item.embedding for item in response.data]
+    return [v.tolist() for v in _embedder.embed(texts)]
 
 
 def ingest_file(file_path: str, collection: str) -> None:

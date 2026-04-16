@@ -20,7 +20,9 @@ import os
 from pathlib import Path
 
 from dotenv import load_dotenv
-from langchain_openai import ChatOpenAI, OpenAIEmbeddings
+from fastembed import TextEmbedding
+from langchain_groq import ChatGroq
+from langchain_community.embeddings import FastEmbedEmbeddings
 from openai import OpenAI
 from qdrant_client import QdrantClient
 from qdrant_client.models import FieldCondition, Filter, MatchAny, MatchValue
@@ -47,8 +49,12 @@ GROUND_TRUTH_PATH = Path("data/eval/ground_truth.json")
 ABLATION_PATH     = Path("data/eval/ablation_results.json")
 METRICS           = [faithfulness, answer_relevancy, context_precision, context_recall, answer_correctness]
 
-_openai = OpenAI()
-_qdrant = QdrantClient(url=os.getenv("QDRANT_URL", "http://localhost:6333"))
+_groq_client = OpenAI(
+    api_key=os.getenv("GROQ_API_KEY"),
+    base_url="https://api.groq.com/openai/v1",
+)
+_embedder = TextEmbedding(model_name="BAAI/bge-small-en-v1.5")
+_qdrant   = QdrantClient(url=os.getenv("QDRANT_URL", "http://localhost:6333"))
 
 _SYSTEM_PROMPT = (
     "You are FinBot, an internal Q&A assistant for FinSolve Technologies. "
@@ -59,7 +65,7 @@ _SYSTEM_PROMPT = (
 
 
 def _embed(text: str) -> list[float]:
-    return _openai.embeddings.create(model=EMBEDDING_MODEL, input=[text]).data[0].embedding
+    return list(_embedder.embed([text]))[0].tolist()
 
 
 def _generate(question: str, chunks: list[dict]) -> str:
@@ -67,7 +73,7 @@ def _generate(question: str, chunks: list[dict]) -> str:
         f"[{c.get('source_document','?')}, page {c.get('page_number','?')}]\n{c.get('text','')}"
         for c in chunks
     )
-    resp = _openai.chat.completions.create(
+    resp = _groq_client.chat.completions.create(
         model=LLM_MODEL,
         messages=[
             {"role": "system", "content": _SYSTEM_PROMPT},
@@ -171,8 +177,8 @@ def _evaluate_config(name: str, fn, items: list[dict]) -> dict:
         print(f"  processed {item['id']}")
 
     dataset  = EvaluationDataset(samples=samples)
-    llm      = ChatOpenAI(model="gpt-4o-mini")
-    emb      = OpenAIEmbeddings(model="text-embedding-3-small")
+    llm      = ChatGroq(model="llama-3.3-70b-versatile", api_key=os.getenv("GROQ_API_KEY"))
+    emb      = FastEmbedEmbeddings(model_name="BAAI/bge-small-en-v1.5")
     scores   = evaluate(dataset=dataset, metrics=METRICS, llm=llm, embeddings=emb)
     return scores.to_pandas().mean().to_dict()
 

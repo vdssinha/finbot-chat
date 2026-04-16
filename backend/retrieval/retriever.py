@@ -1,7 +1,7 @@
 import os
 
 from dotenv import load_dotenv
-from openai import OpenAI
+from fastembed import TextEmbedding
 from qdrant_client import QdrantClient
 from qdrant_client.models import FieldCondition, Filter, MatchAny, MatchValue
 
@@ -9,12 +9,12 @@ from backend.ingestion.config import EMBEDDING_MODEL, QDRANT_COLLECTION
 
 load_dotenv()
 
-_openai = OpenAI()
-_qdrant = QdrantClient(url=os.getenv("QDRANT_URL", "http://localhost:6333"))
+_embedder = TextEmbedding(model_name=EMBEDDING_MODEL)
+_qdrant   = QdrantClient(url=os.getenv("QDRANT_URL", "http://localhost:6333"))
 
 
 def _embed(text: str) -> list[float]:
-    return _openai.embeddings.create(model=EMBEDDING_MODEL, input=[text]).data[0].embedding
+    return list(_embedder.embed([text]))[0].tolist()
 
 
 def retrieve(

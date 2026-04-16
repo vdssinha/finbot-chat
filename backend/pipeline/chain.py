@@ -11,7 +11,10 @@ from backend.routing.router import route_query
 
 load_dotenv()
 
-_openai = OpenAI()
+_openai = OpenAI(
+    api_key=os.getenv("GROQ_API_KEY"),
+    base_url="https://api.groq.com/openai/v1",
+)
 
 _SYSTEM_PROMPT = """You are FinBot, an internal Q&A assistant for FinSolve Technologies.
 

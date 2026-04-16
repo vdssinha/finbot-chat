@@ -27,3 +27,4 @@ QDRANT_COLLECTION = "finbot_documents"
 EMBEDDING_MODEL   = "text-embedding-3-small"
 EMBEDDING_DIM     = 1536
 EMBED_BATCH_SIZE  = 100
+LLM_MODEL         = "gpt-4o-mini"

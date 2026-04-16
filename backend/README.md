@@ -10,31 +10,32 @@ backend/
 ├── ingestion/
 │   ├── config.py       — master config: LLM provider, models, Qdrant URL, role mappings
 │   ├── parser.py       — document parsing and hierarchical chunking (Docling + pandas)
-│   ├── ingest.py       — orchestrates parsing → embedding → Qdrant upsert
-│   └── test_config.py  — unit tests for config mappings and consistency
+│   └── ingest.py       — orchestrates parsing → embedding → Qdrant upsert
 ├── retrieval/
-│   ├── retriever.py    — RBAC-filtered vector search
-│   └── test_rbac.py    — automated RBAC enforcement tests (requires Qdrant)
+│   └── retriever.py    — RBAC-filtered vector search
 ├── routing/
 │   ├── routes.py       — utterance definitions for all 5 semantic routes
-│   ├── router.py       — SemanticRouter setup and role intersection logic
-│   └── test_router.py  — unit tests for route/role intersection (mocked router)
+│   └── router.py       — SemanticRouter setup and role intersection logic
 ├── guardrails/
 │   ├── session.py      — in-memory per-session query counter
 │   ├── input_guards.py — rate limit, injection, PII, off-topic checks
-│   ├── output_guards.py — citation enforcement and grounding check
-│   └── test_guards.py  — unit tests for all input/output guardrail logic
+│   └── output_guards.py — citation enforcement and grounding check
 ├── pipeline/
-│   ├── chain.py        — full RAG pipeline, top-level `query()` function
-│   └── test_chain.py   — integration tests with mocked LLM and retriever
+│   └── chain.py        — full RAG pipeline, top-level `query()` function
 ├── evaluation/
 │   ├── evaluator.py    — RAGAs metrics runner
 │   └── ablation.py     — ablation study across 4 pipeline configurations
-└── api/
-    ├── models.py       — Pydantic request/response schemas
-    ├── auth.py         — token store, user CRUD, role guards
-    ├── app.py          — FastAPI application and route definitions
-    └── test_auth.py    — unit tests for user CRUD and token lifecycle
+├── api/
+│   ├── models.py       — Pydantic request/response schemas
+│   ├── auth.py         — token store, user CRUD, role guards
+│   └── app.py          — FastAPI application and route definitions
+└── tests/
+    ├── test_config.py  — config mappings and consistency
+    ├── test_guards.py  — session counter, input/output guardrails
+    ├── test_router.py  — route/role intersection (mocked SemanticRouter)
+    ├── test_auth.py    — user CRUD and token lifecycle
+    ├── test_chain.py   — full pipeline (mocked LLM and retriever)
+    └── test_rbac.py    — RBAC enforcement against live Qdrant [integration]
 ```
 
 ---
@@ -218,32 +219,31 @@ Each step can short-circuit:
 
 ---
 
-### `pipeline/test_chain.py` — integration tests
+### `tests/` — all tests in one place
 
-17 tests covering every pipeline branch without requiring Qdrant or a live LLM. `chain._generate` and `chain.retrieve` are monkey-patched at runtime (not via `unittest.mock`) so the file uses a custom runner — run it directly rather than through pytest:
-
-```bash
-python -m backend.pipeline.test_chain
-```
-
-Scenarios tested: prompt injection, off-topic input, rate limiting, RBAC refusal, successful retrieval with citations, output without citations (warning check).
-
----
-
-### Unit tests — no external services required
-
-Four pytest modules run fully offline:
-
-| Module | Tests | What's covered |
-|--------|-------|----------------|
-| `ingestion/test_config.py` | 27 | Config values, role/collection mappings, bidirectional consistency |
-| `guardrails/test_guards.py` | 35 | Session counter, injection/PII/off-topic/rate-limit, citation and grounding checks |
-| `routing/test_router.py` | 12 | Route+role intersection for every role and route combination (mocked router) |
-| `api/test_auth.py` | 22 | `list_users`, `create_user`, `delete_user`, `authenticate`, token lifecycle |
+Every test file lives in `backend/tests/`. Run the entire suite from the repo root with a single command:
 
 ```bash
-python -m pytest backend/ingestion/test_config.py backend/guardrails/test_guards.py backend/routing/test_router.py backend/api/test_auth.py -v
+# All tests (unit + integration)
+pytest
+
+# Unit tests only — no Qdrant or API key needed
+pytest -m "not integration"
+
+# Integration tests only (requires Qdrant running)
+pytest -m integration
 ```
+
+| File | Tests | Type | What's covered |
+|------|-------|------|----------------|
+| `test_config.py` | 27 | unit | Config values, role/collection mappings, bidirectional consistency |
+| `test_guards.py` | 35 | unit | Session counter, injection/PII/off-topic/rate-limit, citation/grounding checks |
+| `test_router.py` | 12 | unit | Route+role intersection for every role and route combination (mocked router) |
+| `test_auth.py` | 22 | unit | `list_users`, `create_user`, `delete_user`, `authenticate`, token lifecycle |
+| `test_chain.py` | 16 | unit | Full pipeline branches with mocked LLM and retriever |
+| `test_rbac.py` | 9 | integration | RBAC enforcement against a live Qdrant test collection |
+
+**121 total tests.** The `integration` mark is registered in `pyproject.toml` so pytest never warns about unknown marks.
 
 ---
 

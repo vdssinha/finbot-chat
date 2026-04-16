@@ -101,15 +101,17 @@ The login page has one-click chips to fill these credentials.
 
 ## Running tests
 
+All tests live in `backend/tests/`. Run from the repo root:
+
 ```bash
-# Unit tests — no Qdrant or API key needed
-python -m pytest backend/ingestion/test_config.py backend/guardrails/test_guards.py backend/api/test_auth.py backend/routing/test_router.py -v
+# All 121 tests (unit + integration)
+pytest
 
-# Pipeline integration tests (mocked — no Qdrant or LLM needed)
-python -m backend.pipeline.test_chain
+# Unit tests only — no Qdrant or API key needed (112 tests)
+pytest -m "not integration"
 
-# RBAC enforcement tests (requires Qdrant running with ingested data)
-python -m pytest backend/retrieval/test_rbac.py -v
+# Integration RBAC tests only — requires Qdrant running (9 tests)
+pytest -m integration
 ```
 
 ## Evaluation

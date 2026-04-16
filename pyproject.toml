@@ -1,0 +1,12 @@
+[project]
+name = "finbot"
+version = "0.1.0"
+description = "Add your description here"
+requires-python = ">=3.13"
+dependencies = []
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests"]
+markers = [
+    "integration: tests that require a live Qdrant instance (deselect with -m 'not integration')",
+]

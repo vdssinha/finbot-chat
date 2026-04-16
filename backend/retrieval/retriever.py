@@ -1,20 +1,11 @@
-import os
-
-from dotenv import load_dotenv
-from fastembed import TextEmbedding
-from qdrant_client import QdrantClient
 from qdrant_client.models import FieldCondition, Filter, MatchAny, MatchValue
 
-from backend.ingestion.config import EMBEDDING_MODEL, QDRANT_COLLECTION
-
-load_dotenv()
-
-_embedder = TextEmbedding(model_name=EMBEDDING_MODEL)
-_qdrant   = QdrantClient(url=os.getenv("QDRANT_URL", "http://localhost:6333"))
+from backend.clients import get_embedder, get_qdrant_client
+from backend.ingestion.config import QDRANT_COLLECTION
 
 
 def _embed(text: str) -> list[float]:
-    return list(_embedder.embed([text]))[0].tolist()
+    return list(get_embedder().embed([text]))[0].tolist()
 
 
 def retrieve(
@@ -38,7 +29,7 @@ def retrieve(
     if collections:
         must.append(FieldCondition(key="collection", match=MatchAny(any=collections)))
 
-    result = _qdrant.query_points(
+    result = get_qdrant_client().query_points(
         collection_name=QDRANT_COLLECTION,
         query=_embed(query),
         query_filter=Filter(must=must),

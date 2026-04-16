@@ -4,16 +4,12 @@ RAGAs evaluation runner.
 Usage:
     python -m backend.evaluation.evaluator
 
-Requires OPENAI_API_KEY to be set.
+Requires GROQ_API_KEY (or OPENAI_API_KEY) to be set in .env.
 Requires documents to be ingested into Qdrant before running.
 """
 import json
-import os
 from pathlib import Path
 
-from dotenv import load_dotenv
-from langchain_groq import ChatGroq
-from langchain_community.embeddings import FastEmbedEmbeddings
 from ragas import EvaluationDataset, evaluate
 from ragas.dataset_schema import SingleTurnSample
 from ragas.metrics.collections import (
@@ -24,9 +20,8 @@ from ragas.metrics.collections import (
     faithfulness,
 )
 
+from backend.clients import get_langchain_embeddings, get_langchain_llm
 from backend.pipeline.chain import query as run_query
-
-load_dotenv()
 
 GROUND_TRUTH_PATH = Path("data/eval/ground_truth.json")
 RESULTS_PATH      = Path("data/eval/results.json")
@@ -66,8 +61,8 @@ def evaluate_standard(session_prefix: str = "eval") -> dict:
         ))
 
     dataset    = EvaluationDataset(samples=samples)
-    llm        = ChatGroq(model="llama-3.3-70b-versatile", api_key=os.getenv("GROQ_API_KEY"))
-    embeddings = FastEmbedEmbeddings(model_name="BAAI/bge-small-en-v1.5")
+    llm        = get_langchain_llm()
+    embeddings = get_langchain_embeddings()
 
     print("Running RAGAs evaluation...")
     scores = evaluate(dataset=dataset, metrics=METRICS, llm=llm, embeddings=embeddings)

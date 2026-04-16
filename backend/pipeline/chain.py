@@ -1,20 +1,9 @@
-import os
-
-from dotenv import load_dotenv
-from openai import OpenAI
-
+from backend.clients import get_openai_client
 from backend.guardrails.input_guards import check_input
 from backend.guardrails.output_guards import check_output
 from backend.ingestion.config import LLM_MODEL
 from backend.retrieval.retriever import retrieve
 from backend.routing.router import route_query
-
-load_dotenv()
-
-_openai = OpenAI(
-    api_key=os.getenv("GROQ_API_KEY"),
-    base_url="https://api.groq.com/openai/v1",
-)
 
 _SYSTEM_PROMPT = """You are FinBot, an internal Q&A assistant for FinSolve Technologies.
 
@@ -51,7 +40,7 @@ def _deduplicate_sources(chunks: list[dict]) -> list[dict]:
 
 def _generate(user_query: str, chunks: list[dict]) -> str:
     context = _build_context(chunks)
-    response = _openai.chat.completions.create(
+    response = get_openai_client().chat.completions.create(
         model=LLM_MODEL,
         messages=[
             {"role": "system", "content": _SYSTEM_PROMPT},

@@ -3,37 +3,29 @@ Usage:
     python -m backend.ingestion.ingest                  # ingest all collections
     python -m backend.ingestion.ingest data/general # ingest one directory
 """
-import os
 import sys
 from pathlib import Path
 
-from dotenv import load_dotenv
-from fastembed import TextEmbedding
-from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, VectorParams
 
+from backend.clients import get_embedder, get_qdrant_client
 from .config import (
     COLLECTION_ACCESS_ROLES,
     DIR_TO_COLLECTION,
     EMBED_BATCH_SIZE,
     EMBEDDING_DIM,
-    EMBEDDING_MODEL,
     QDRANT_COLLECTION,
 )
 from .parser import parse_and_chunk
-
-load_dotenv()
-
-_embedder = TextEmbedding(model_name=EMBEDDING_MODEL)
-_qdrant   = QdrantClient(url=os.getenv("QDRANT_URL", "http://localhost:6333"))
 
 SUPPORTED_EXTENSIONS = {".pdf", ".md", ".docx", ".csv"}
 
 
 def _ensure_collection() -> None:
-    existing = {c.name for c in _qdrant.get_collections().collections}
+    qdrant = get_qdrant_client()
+    existing = {c.name for c in qdrant.get_collections().collections}
     if QDRANT_COLLECTION not in existing:
-        _qdrant.create_collection(
+        qdrant.create_collection(
             collection_name=QDRANT_COLLECTION,
             vectors_config=VectorParams(size=EMBEDDING_DIM, distance=Distance.COSINE),
         )
@@ -41,7 +33,7 @@ def _ensure_collection() -> None:
 
 
 def _embed(texts: list[str]) -> list[list[float]]:
-    return [v.tolist() for v in _embedder.embed(texts)]
+    return [v.tolist() for v in get_embedder().embed(texts)]
 
 
 def ingest_file(file_path: str, collection: str) -> None:
@@ -61,7 +53,7 @@ def ingest_file(file_path: str, collection: str) -> None:
                 payload={**chunk["metadata"], "text": chunk["text"]},
             ))
 
-    _qdrant.upsert(collection_name=QDRANT_COLLECTION, points=points)
+    get_qdrant_client().upsert(collection_name=QDRANT_COLLECTION, points=points)
     print(f"  Upserted {len(points)} chunks from {Path(file_path).name}")
 
 

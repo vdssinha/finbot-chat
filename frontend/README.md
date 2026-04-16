@@ -50,7 +50,7 @@ All interfaces used across the application live here. Keeping them in one file m
 ```typescript
 interface User {
   username: string;
-  role: Role;                          // "employee" | "finance" | ...
+  role: Role;                          // "employee" | "finance" | "engineering" | "marketing" | "hr" | "c_level"
   accessible_collections: Collection[];
 }
 
@@ -199,7 +199,7 @@ A sticky `<aside>` that occupies the full left column. Three sections:
 2. **Nav links** — `Chat` always visible; `Admin` link is conditionally rendered only when `user.role === "c_level"`. This uses `usePathname()` to apply the active link style.
 3. **User info panel** — role-coloured avatar with initials, username, role label, and a tag list of `accessible_collections`. The logout button clears both localStorage entries and redirects.
 
-The `ROLE_COLORS` map provides a distinct background colour per role so users can visually confirm which account they are using.
+The `ROLE_COLORS` map provides a distinct background colour per role (`hr` → rose, `finance` → emerald, `engineering` → blue, etc.) so users can visually confirm which account they are using.
 
 ---
 
@@ -212,7 +212,7 @@ Handles three distinct render cases:
 **2. Guardrail-blocked bot message** — detected when `response.guardrail_triggered && response.guardrail_type !== "output"`. Renders a coloured alert card (red for injection/rate-limit, amber for off-topic, slate for RBAC) with an appropriate icon. RBAC blocks use a `Lock` icon instead of `AlertTriangle` to visually distinguish access denial from safety rejection.
 
 **3. Normal bot message** — a white card with:
-- **Route badge** — colour-coded pill showing which semantic route was used (`finance` → emerald, `engineering` → blue, `marketing` → amber, etc.)
+- **Route badge** — colour-coded pill showing which semantic route was used (`finance` → emerald, `engineering` → blue, `marketing` → amber, `hr_general` → rose, etc.)
 - **Collection tags** — show which collections were searched
 - **Output warnings** — amber inline banners for citation or grounding warnings
 - **Answer** — rendered through `ReactMarkdown` so the LLM's Markdown (bullet lists, bold text, inline code) displays correctly

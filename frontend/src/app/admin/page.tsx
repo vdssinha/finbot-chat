@@ -133,6 +133,7 @@ export default function AdminPage() {
     finance:     "bg-emerald-50 text-emerald-700",
     engineering: "bg-blue-50 text-blue-700",
     marketing:   "bg-amber-50 text-amber-700",
+    hr:          "bg-rose-50 text-rose-700",
   };
 
   return (

@@ -47,9 +47,11 @@ LLM_MODEL       = "llama-3.3-70b-versatile"   # served via Groq
 QDRANT_COLLECTION = "finbot_documents"
 ```
 
-**`DIR_TO_COLLECTION`** maps physical directory names to logical collection names. The `hr/` directory maps to the `general` collection because HR policies belong to general employee access — this decouples folder organisation from the access control model.
+**`DIR_TO_COLLECTION`** maps physical directory names to logical collection names. The `hr/` directory maps to its own `hr` collection — **not** `general` — because the HR dataset contains salaries, phone numbers, performance ratings, and exit dates. Placing this in `general` would expose every employee's personal data to the entire company.
 
 **`COLLECTION_ACCESS_ROLES`** and **`ROLE_ACCESSIBLE_COLLECTIONS`** are inverses of each other. The first answers "who can see this chunk?" (used at write time during ingestion). The second answers "what can this user see?" (used at read time during routing).
+
+The **`hr` role** has access to `general` + `hr` collections. This is deliberately narrower than `c_level` — an HR executive needs to see salaries and performance data, but not financial projections or engineering runbooks.
 
 ---
 
@@ -135,12 +137,14 @@ python -m pytest backend/retrieval/test_rbac.py -v
 - `finance_route` — revenue, budgets, investor metrics
 - `engineering_route` — systems, APIs, incidents, deployments
 - `marketing_route` — campaigns, brand, competitors, market share
-- `hr_general_route` — leave, benefits, policies, culture
+- `hr_general_route` — leave, benefits, policies, culture, employee records, salary queries
 - `cross_department_route` — broad queries spanning departments
 
 **Why FastEmbedEncoder?** The default `OpenAIEncoder` makes an API call at initialisation time for every utterance. With 65 utterances across 5 routes, this would consume significant quota just to start the server. `FastEmbedEncoder` runs locally using the same model already downloaded for ingestion.
 
 **Role intersection:** After routing, `router.py` checks whether the user's role has access to the collections implied by the route. A `finance` user routing to `engineering_route` gets a polite refusal — not an empty result. `c_level` users bypass this check and can access all routes.
+
+`hr_general_route` targets `["hr", "general"]`. When an employee asks a leave question they are routed here, but the Qdrant RBAC filter excludes `hr` collection chunks because `employee` is not in the chunk's `access_roles`. Only `hr` and `c_level` users receive results from the `hr` collection. The security boundary is the Qdrant filter, not the route assignment.
 
 Every routing decision is logged (`INFO` level) with the query, role, and resolved route for auditability.
 
@@ -227,7 +231,7 @@ Both use `ChatGroq` for LLM evaluation and `FastEmbedEmbeddings` for embedding-b
 
 **`models.py`** — Pydantic schemas for all request/response bodies. Separating these from the route handlers keeps the API surface explicit and independently testable.
 
-**`auth.py`** — in-memory user store seeded with 5 demo accounts (one per role). `authenticate()` validates credentials and returns a UUID token stored in `_tokens`. `get_current_user()` is a FastAPI dependency that resolves a Bearer token to a user dict. `require_admin()` wraps `get_current_user` and additionally checks for `c_level` role.
+**`auth.py`** — in-memory user store seeded with 6 demo accounts (one per role). `authenticate()` validates credentials and returns a UUID token stored in `_tokens`. `get_current_user()` is a FastAPI dependency that resolves a Bearer token to a user dict. `require_admin()` wraps `get_current_user` and additionally checks for `c_level` role.
 
 **`app.py`** — route definitions grouped by concern:
 - `GET /health` — liveness check

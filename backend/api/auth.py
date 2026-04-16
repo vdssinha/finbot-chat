@@ -15,6 +15,7 @@ _users: dict[str, dict] = {
     "carol": {"password": "password123", "role": "engineering"},
     "dave":  {"password": "password123", "role": "marketing"},
     "eve":   {"password": "password123", "role": "c_level"},
+    "frank": {"password": "password123", "role": "hr"},
 }
 
 # In-memory token store: token → {username, role, session_id}

@@ -5,11 +5,12 @@ import { api } from "@/lib/api";
 import { Bot, Zap, Shield, BookOpen } from "lucide-react";
 
 const DEMO_ACCOUNTS = [
-  { username: "alice",  password: "password123", role: "employee",    color: "bg-slate-100 text-slate-700   border-slate-200" },
+  { username: "alice",  password: "password123", role: "employee",    color: "bg-slate-100  text-slate-700   border-slate-200"  },
   { username: "bob",    password: "password123", role: "finance",     color: "bg-emerald-50 text-emerald-700 border-emerald-200" },
-  { username: "carol",  password: "password123", role: "engineering", color: "bg-blue-50   text-blue-700    border-blue-200" },
-  { username: "dave",   password: "password123", role: "marketing",   color: "bg-amber-50  text-amber-700   border-amber-200" },
-  { username: "eve",    password: "password123", role: "c_level",     color: "bg-violet-50 text-violet-700  border-violet-200" },
+  { username: "carol",  password: "password123", role: "engineering", color: "bg-blue-50    text-blue-700    border-blue-200"   },
+  { username: "dave",   password: "password123", role: "marketing",   color: "bg-amber-50   text-amber-700   border-amber-200"  },
+  { username: "frank",  password: "password123", role: "hr",          color: "bg-rose-50    text-rose-700    border-rose-200"   },
+  { username: "eve",    password: "password123", role: "c_level",     color: "bg-violet-50  text-violet-700  border-violet-200" },
 ];
 
 export default function LoginPage() {

@@ -18,6 +18,7 @@ FinBot is an internal RAG (Retrieval-Augmented Generation) Q&A assistant for Fin
 | `finance` | general, finance |
 | `engineering` | general, engineering |
 | `marketing` | general, marketing |
+| `hr` | general, hr |
 | `c_level` | all collections |
 
 ## Tech stack
@@ -93,6 +94,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | bob | password123 | finance |
 | carol | password123 | engineering |
 | dave | password123 | marketing |
+| frank | password123 | hr |
 | eve | password123 | c_level |
 
 The login page has one-click chips to fill these credentials.
@@ -123,12 +125,12 @@ Results are saved to `data/eval/results.json` and `data/eval/ablation_results.js
 
 ```
 data/
-├── general/        → employee_handbook.pdf          (all roles)
-├── hr/             → hr_data.csv                    (maps to general collection)
-├── finance/        → quarterly reports, budgets      (finance + c_level)
-├── engineering/    → architecture docs, SLA, sprints (engineering + c_level)
-├── marketing/      → campaign reports, CAC/CLV       (marketing + c_level)
-└── eval/           → ground_truth.json, results      (evaluation only)
+├── general/        → employee_handbook.pdf                     (all roles)
+├── hr/             → hr_data.csv  ← salary, PII, performance   (hr + c_level only)
+├── finance/        → quarterly reports, budgets                 (finance + c_level)
+├── engineering/    → architecture docs, SLA, sprints            (engineering + c_level)
+├── marketing/      → campaign reports, CAC/CLV                  (marketing + c_level)
+└── eval/           → ground_truth.json, results                 (evaluation only)
 ```
 
 ## Project structure

@@ -5,10 +5,10 @@ import type { Message } from "@/types";
 
 const ROUTE_COLORS: Record<string, string> = {
   finance_route:          "bg-emerald-50 text-emerald-700 border-emerald-200",
-  engineering_route:      "bg-blue-50   text-blue-700    border-blue-200",
-  marketing_route:        "bg-amber-50  text-amber-700   border-amber-200",
-  hr_general_route:       "bg-slate-100 text-slate-600   border-slate-200",
-  cross_department_route: "bg-violet-50 text-violet-700  border-violet-200",
+  engineering_route:      "bg-blue-50    text-blue-700    border-blue-200",
+  marketing_route:        "bg-amber-50   text-amber-700   border-amber-200",
+  hr_general_route:       "bg-rose-50    text-rose-700    border-rose-200",
+  cross_department_route: "bg-violet-50  text-violet-700  border-violet-200",
 };
 
 const GUARDRAIL_META: Record<string, { label: string; color: string }> = {

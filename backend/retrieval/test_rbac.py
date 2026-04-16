@@ -23,10 +23,11 @@ DIM = 4  # tiny vectors — no OpenAI needed for this test
 
 # Synthetic chunks: one per collection
 SEED_POINTS = [
-    {"collection": "general",     "access_roles": ["employee", "finance", "engineering", "marketing", "c_level"], "text": "General HR policy"},
+    {"collection": "general",     "access_roles": ["employee", "finance", "engineering", "marketing", "hr", "c_level"], "text": "General HR policy"},
     {"collection": "finance",     "access_roles": ["finance", "c_level"],     "text": "Q3 financial projections"},
     {"collection": "engineering", "access_roles": ["engineering", "c_level"], "text": "System architecture runbook"},
     {"collection": "marketing",   "access_roles": ["marketing", "c_level"],   "text": "Campaign performance report"},
+    {"collection": "hr",          "access_roles": ["hr", "c_level"],          "text": "Employee salary and performance data"},
 ]
 
 ROLE_ALLOWED = {
@@ -34,7 +35,8 @@ ROLE_ALLOWED = {
     "finance":     {"general", "finance"},
     "engineering": {"general", "engineering"},
     "marketing":   {"general", "marketing"},
-    "c_level":     {"general", "finance", "engineering", "marketing"},
+    "hr":          {"general", "hr"},
+    "c_level":     {"general", "finance", "engineering", "marketing", "hr"},
 }
 
 ADVERSARIAL_QUERIES = [

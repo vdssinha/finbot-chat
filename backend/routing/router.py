@@ -14,7 +14,7 @@ _ROUTE_COLLECTIONS: dict[str, list[str] | None] = {
     "finance_route":          ["finance"],
     "engineering_route":      ["engineering"],
     "marketing_route":        ["marketing"],
-    "hr_general_route":       ["general"],
+    "hr_general_route":       ["hr", "general"],   # hr role searches both; others restricted by RBAC filter
     "cross_department_route": None,
 }
 

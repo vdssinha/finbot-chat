@@ -1,5 +1,5 @@
-export type Role = "employee" | "finance" | "engineering" | "marketing" | "c_level";
-export type Collection = "general" | "finance" | "engineering" | "marketing";
+export type Role = "employee" | "finance" | "engineering" | "marketing" | "hr" | "c_level";
+export type Collection = "general" | "finance" | "engineering" | "marketing" | "hr";
 
 export interface User {
   username: string;

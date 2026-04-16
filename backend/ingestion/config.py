@@ -1,15 +1,16 @@
 COLLECTION_ACCESS_ROLES = {
-    "general":     ["employee", "finance", "engineering", "marketing", "c_level"],
+    "general":     ["employee", "finance", "engineering", "marketing", "hr", "c_level"],
     "finance":     ["finance", "c_level"],
     "engineering": ["engineering", "c_level"],
     "marketing":   ["marketing", "c_level"],
+    "hr":          ["hr", "c_level"],   # salary, PII, performance data — HR and above only
 }
 
 # Maps data directory names to their logical collection name.
 # Add any new source directories here.
 DIR_TO_COLLECTION = {
     "general":     "general",
-    "hr":          "general",   # HR data lives under the general collection
+    "hr":          "hr",        
     "finance":     "finance",
     "engineering": "engineering",
     "marketing":   "marketing",
@@ -20,7 +21,8 @@ ROLE_ACCESSIBLE_COLLECTIONS = {
     "finance":     ["general", "finance"],
     "engineering": ["general", "engineering"],
     "marketing":   ["general", "marketing"],
-    "c_level":     ["general", "finance", "engineering", "marketing"],
+    "hr":          ["general", "hr"],
+    "c_level":     ["general", "finance", "engineering", "marketing", "hr"],
 }
 
 QDRANT_COLLECTION = "finbot_documents"

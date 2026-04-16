@@ -9,6 +9,7 @@ const ROLE_COLORS: Record<string, string> = {
   finance:     "bg-emerald-500",
   engineering: "bg-blue-500",
   marketing:   "bg-amber-500",
+  hr:          "bg-rose-500",
   c_level:     "bg-violet-500",
 };
 

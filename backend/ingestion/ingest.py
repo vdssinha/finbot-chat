@@ -1,7 +1,7 @@
 """
 Usage:
     python -m backend.ingestion.ingest                  # ingest all collections
-    python -m backend.ingestion.ingest data/raw/general # ingest one directory
+    python -m backend.ingestion.ingest data/general # ingest one directory
 """
 import os
 import sys
@@ -81,7 +81,7 @@ def ingest_directory(directory: str) -> None:
         ingest_file(str(file_path), collection)
 
 
-def ingest_all(data_raw_dir: str = "data/raw") -> None:
+def ingest_all(data_raw_dir: str = "data") -> None:
     _ensure_collection()
     for collection in COLLECTION_ACCESS_ROLES:
         collection_path = Path(data_raw_dir) / collection

@@ -18,7 +18,7 @@ FinBot is an internal RAG (Retrieval-Augmented Generation) Q&A assistant for Fin
 | `finance` | general, finance |
 | `engineering` | general, engineering |
 | `marketing` | general, marketing |
-| `hr` | general, hr |
+| `hr` | general, hr — salary data, performance ratings, PII |
 | `c_level` | all collections |
 
 ## Tech stack
@@ -91,22 +91,25 @@ Open [http://localhost:3000](http://localhost:3000).
 | Username | Password | Role |
 |----------|----------|------|
 | alice | password123 | employee |
-| bob | password123 | finance |
+| bob   | password123 | finance |
 | carol | password123 | engineering |
-| dave | password123 | marketing |
+| dave  | password123 | marketing |
 | frank | password123 | hr |
-| eve | password123 | c_level |
+| eve   | password123 | c_level |
 
 The login page has one-click chips to fill these credentials.
 
 ## Running tests
 
 ```bash
-# RBAC enforcement tests (requires Qdrant running)
-python -m pytest backend/retrieval/test_rbac.py -v
+# Unit tests — no Qdrant or API key needed
+python -m pytest backend/ingestion/test_config.py backend/guardrails/test_guards.py backend/api/test_auth.py backend/routing/test_router.py -v
 
-# Pipeline tests (fully mocked — no Qdrant or API needed)
-python -m pytest backend/pipeline/test_chain.py -v
+# Pipeline integration tests (mocked — no Qdrant or LLM needed)
+python -m backend.pipeline.test_chain
+
+# RBAC enforcement tests (requires Qdrant running with ingested data)
+python -m pytest backend/retrieval/test_rbac.py -v
 ```
 
 ## Evaluation

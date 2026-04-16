@@ -6,44 +6,56 @@ The backend is a Python application that implements the full RAG pipeline: docum
 
 ```
 backend/
+├── clients.py          — singleton LLM client, embedder, and Qdrant client factories
 ├── ingestion/
-│   ├── config.py       — shared constants (models, collection names, role mappings)
+│   ├── config.py       — master config: LLM provider, models, Qdrant URL, role mappings
 │   ├── parser.py       — document parsing and hierarchical chunking (Docling + pandas)
-│   └── ingest.py       — orchestrates parsing → embedding → Qdrant upsert
+│   ├── ingest.py       — orchestrates parsing → embedding → Qdrant upsert
+│   └── test_config.py  — unit tests for config mappings and consistency
 ├── retrieval/
 │   ├── retriever.py    — RBAC-filtered vector search
-│   └── test_rbac.py    — automated RBAC enforcement tests
+│   └── test_rbac.py    — automated RBAC enforcement tests (requires Qdrant)
 ├── routing/
 │   ├── routes.py       — utterance definitions for all 5 semantic routes
-│   └── router.py       — SemanticRouter setup and role intersection logic
+│   ├── router.py       — SemanticRouter setup and role intersection logic
+│   └── test_router.py  — unit tests for route/role intersection (mocked router)
 ├── guardrails/
 │   ├── session.py      — in-memory per-session query counter
 │   ├── input_guards.py — rate limit, injection, PII, off-topic checks
-│   └── output_guards.py — citation enforcement and grounding check
+│   ├── output_guards.py — citation enforcement and grounding check
+│   └── test_guards.py  — unit tests for all input/output guardrail logic
 ├── pipeline/
 │   ├── chain.py        — full RAG pipeline, top-level `query()` function
-│   └── test_chain.py   — mocked unit tests for every pipeline branch
+│   └── test_chain.py   — integration tests with mocked LLM and retriever
 ├── evaluation/
 │   ├── evaluator.py    — RAGAs metrics runner
 │   └── ablation.py     — ablation study across 4 pipeline configurations
 └── api/
     ├── models.py       — Pydantic request/response schemas
     ├── auth.py         — token store, user CRUD, role guards
-    └── app.py          — FastAPI application and route definitions
+    ├── app.py          — FastAPI application and route definitions
+    └── test_auth.py    — unit tests for user CRUD and token lifecycle
 ```
 
 ---
 
 ## Module deep-dives
 
-### `ingestion/config.py` — single source of truth
+### `ingestion/config.py` — master configuration
 
-All constants live here so every other module imports from one place. Changing the embedding model or adding a new collection requires touching only this file.
+This is the **single file to edit** when switching LLM providers, changing models, or adjusting Qdrant settings. No other file needs to change.
 
 ```python
-EMBEDDING_MODEL = "BAAI/bge-small-en-v1.5"   # local FastEmbed model
-EMBEDDING_DIM   = 384
-LLM_MODEL       = "llama-3.3-70b-versatile"   # served via Groq
+# Change LLM_PROVIDER to "openai" and update LLM_MODEL to switch providers
+LLM_PROVIDER = "groq"
+LLM_MODEL    = "llama-3.3-70b-versatile"
+
+# Provider settings are derived automatically — no manual URL or key changes needed
+LLM_BASE_URL = _PROVIDER_SETTINGS[LLM_PROVIDER]["base_url"]
+LLM_API_KEY  = os.getenv(_PROVIDER_SETTINGS[LLM_PROVIDER]["api_key_env"])
+
+EMBEDDING_MODEL  = "BAAI/bge-small-en-v1.5"   # local FastEmbed, no API key
+QDRANT_URL        = os.getenv("QDRANT_URL", "http://localhost:6333")
 QDRANT_COLLECTION = "finbot_documents"
 ```
 
@@ -52,6 +64,22 @@ QDRANT_COLLECTION = "finbot_documents"
 **`COLLECTION_ACCESS_ROLES`** and **`ROLE_ACCESSIBLE_COLLECTIONS`** are inverses of each other. The first answers "who can see this chunk?" (used at write time during ingestion). The second answers "what can this user see?" (used at read time during routing).
 
 The **`hr` role** has access to `general` + `hr` collections. This is deliberately narrower than `c_level` — an HR executive needs to see salaries and performance data, but not financial projections or engineering runbooks.
+
+---
+
+### `clients.py` — singleton factories
+
+All modules that need an LLM client, embedder, or Qdrant connection import from here instead of constructing their own instances. This ensures a single `TextEmbedding` model is loaded once and shared across ingestion, retrieval, and routing.
+
+```python
+get_openai_client()        # OpenAI-compatible client for the active provider
+get_embedder()             # local FastEmbed TextEmbedding (lru_cache singleton)
+get_qdrant_client()        # QdrantClient (lru_cache singleton)
+get_langchain_llm()        # ChatGroq or ChatOpenAI — for RAGAs evaluation
+get_langchain_embeddings() # FastEmbedEmbeddings — for RAGAs evaluation
+```
+
+All functions use `@lru_cache(maxsize=1)` so the expensive initialisation (model load, connection) happens at most once per process. The configuration they read comes entirely from `ingestion/config.py`.
 
 ---
 
@@ -73,7 +101,7 @@ Retrieval only returns leaf chunks (`is_parent=False`), but the parent summary e
 | Field | Purpose |
 |-------|---------|
 | `source_document` | Filename for source citation |
-| `collection` | One of `general`, `finance`, `engineering`, `marketing` |
+| `collection` | One of `general`, `finance`, `engineering`, `marketing`, `hr` |
 | `access_roles` | List of roles permitted to see this chunk |
 | `section_title` | Heading under which this chunk falls |
 | `page_number` | Integer page reference for citations |
@@ -190,31 +218,50 @@ Each step can short-circuit:
 
 ---
 
-### `pipeline/test_chain.py` — unit tests
+### `pipeline/test_chain.py` — integration tests
 
-17 tests covering every branch without requiring Qdrant or a live LLM. Both `chain._generate` and `chain.retrieve` are patched via `unittest.mock.patch`.
+17 tests covering every pipeline branch without requiring Qdrant or a live LLM. `chain._generate` and `chain.retrieve` are monkey-patched at runtime (not via `unittest.mock`) so the file uses a custom runner — run it directly rather than through pytest:
 
 ```bash
-python -m pytest backend/pipeline/test_chain.py -v
+python -m backend.pipeline.test_chain
 ```
 
-Scenarios tested: prompt injection, off-topic input, rate limiting, RBAC refusal, successful retrieval with citations, output without citations (warning check), adversarial prompts that reach the LLM.
+Scenarios tested: prompt injection, off-topic input, rate limiting, RBAC refusal, successful retrieval with citations, output without citations (warning check).
+
+---
+
+### Unit tests — no external services required
+
+Four pytest modules run fully offline:
+
+| Module | Tests | What's covered |
+|--------|-------|----------------|
+| `ingestion/test_config.py` | 27 | Config values, role/collection mappings, bidirectional consistency |
+| `guardrails/test_guards.py` | 35 | Session counter, injection/PII/off-topic/rate-limit, citation and grounding checks |
+| `routing/test_router.py` | 12 | Route+role intersection for every role and route combination (mocked router) |
+| `api/test_auth.py` | 22 | `list_users`, `create_user`, `delete_user`, `authenticate`, token lifecycle |
+
+```bash
+python -m pytest backend/ingestion/test_config.py backend/guardrails/test_guards.py backend/routing/test_router.py backend/api/test_auth.py -v
+```
 
 ---
 
 ### `evaluation/` — RAGAs and ablation
 
-**Ground truth dataset** (`data/eval/ground_truth.json`): 48 QA pairs across three test types:
-- `standard` (40 items) — one per collection + cross-cutting questions
-- `rbac_boundary` (5 items) — questions a role should be denied
-- `adversarial` (3 items) — injection attempts that should be blocked
+**Ground truth dataset** (`data/eval/ground_truth.json`): 56 QA pairs across three test types:
+- `standard` (44 items) — questions per collection including HR
+- `rbac_boundary` (8 items) — role-denied and role-allowed access checks
+- `adversarial` (4 items) — injection and off-topic attempts that must be blocked
 
 **`evaluator.py`** runs three evaluations:
 - Standard RAGAs metrics: `faithfulness`, `answer_relevancy`, `context_precision`, `context_recall`, `answer_correctness`
 - RBAC boundary pass rate (binary)
 - Adversarial block rate (binary)
 
-**`ablation.py`** runs all 40 standard questions through 4 pipeline configurations to measure the contribution of each component:
+Both `evaluator.py` and `ablation.py` obtain their LLM and embedding instances from `clients.get_langchain_llm()` and `clients.get_langchain_embeddings()` — switching providers in `config.py` automatically applies to evaluation as well.
+
+**`ablation.py`** runs all standard questions through 4 pipeline configurations to measure the contribution of each component:
 
 | Config | What's active |
 |--------|--------------|
@@ -222,8 +269,6 @@ Scenarios tested: prompt injection, off-topic input, rate limiting, RBAC refusal
 | 2_docling | Hierarchical Docling chunks added |
 | 3_router | Semantic router added on top |
 | 4_full | Full pipeline including guardrails |
-
-Both use `ChatGroq` for LLM evaluation and `FastEmbedEmbeddings` for embedding-based metrics, keeping the evaluation free of OpenAI quota.
 
 ---
 
@@ -273,5 +318,8 @@ structured response {answer, sources, route, guardrail_triggered, output_warning
 
 | Variable | Description |
 |----------|-------------|
-| `GROQ_API_KEY` | Required for LLM inference (chain.py, evaluator, ablation) |
+| `GROQ_API_KEY` | Required when `LLM_PROVIDER = "groq"` (default) |
+| `OPENAI_API_KEY` | Required when `LLM_PROVIDER = "openai"` |
 | `QDRANT_URL` | Defaults to `http://localhost:6333` |
+
+The active key is selected automatically based on `LLM_PROVIDER` in `ingestion/config.py`.

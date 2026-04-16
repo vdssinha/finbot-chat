@@ -7,6 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Always read `Assignment_Instruction.md` before making major changes
 - Prefer small iterative steps
 - Ask before making large architectural decisions
+- Never include `Co-Authored-By` or any trailer lines in commit messages
 
 ## Project Overview
 

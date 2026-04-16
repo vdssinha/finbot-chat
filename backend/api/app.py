@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException
+from fastapi import BackgroundTasks, Depends, FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.api.auth import (
@@ -123,6 +123,41 @@ def admin_ingest(background_tasks: BackgroundTasks, admin: dict = Depends(requir
     from backend.ingestion.ingest import ingest_all
     background_tasks.add_task(ingest_all, DATA_DIR)
     return {"message": "Ingestion started in background"}
+
+
+@app.post("/admin/documents/{directory}", status_code=201)
+async def admin_upload_document(
+    directory: str,
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+    admin: dict = Depends(require_admin),
+):
+    """Upload a document to the specified collection directory and ingest it in the background."""
+    if directory not in DIR_TO_COLLECTION:
+        raise HTTPException(status_code=400, detail=f"Unknown directory '{directory}'. Must be one of {list(DIR_TO_COLLECTION)}")
+
+    allowed_extensions = {".pdf", ".md", ".docx", ".csv"}
+    suffix = Path(file.filename).suffix.lower()
+    if suffix not in allowed_extensions:
+        raise HTTPException(status_code=400, detail=f"Unsupported file type '{suffix}'. Allowed: {sorted(allowed_extensions)}")
+
+    dir_path = Path(DATA_DIR) / directory
+    dir_path.mkdir(parents=True, exist_ok=True)
+    file_path = dir_path / file.filename
+
+    content = await file.read()
+    file_path.write_bytes(content)
+
+    from backend.ingestion.ingest import ingest_file
+    collection = DIR_TO_COLLECTION[directory]
+    background_tasks.add_task(ingest_file, str(file_path), collection)
+
+    return {
+        "filename":   file.filename,
+        "directory":  directory,
+        "collection": collection,
+        "size_kb":    round(len(content) / 1024, 1),
+    }
 
 
 @app.delete("/admin/documents/{directory}/{filename}", status_code=204)

@@ -1,12 +1,13 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, RefreshCw, Trash2, Users, FileText, AlertCircle, CheckCircle2, X } from "lucide-react";
+import { Plus, RefreshCw, Trash2, Upload, Users, FileText, AlertCircle, CheckCircle2, X } from "lucide-react";
 import { api } from "@/lib/api";
 import Sidebar from "@/components/Sidebar";
-import type { AdminDocument, AdminUser, User } from "@/types";
+import type { AdminDocument, AdminUser, Collection, User } from "@/types";
 
-const ROLES = ["employee", "finance", "engineering", "marketing", "c_level"] as const;
+const ROLES       = ["employee", "finance", "engineering", "marketing", "hr", "c_level"] as const;
+const COLLECTIONS = ["general", "finance", "engineering", "marketing", "hr"] as const;
 
 type Tab = "users" | "documents";
 
@@ -23,8 +24,14 @@ export default function AdminPage() {
   const [ingesting, setIngesting] = useState(false);
 
   const [newUser, setNewUser] = useState({ username: "", password: "", role: "employee" as typeof ROLES[number] });
-  const [creating, setCreating] = useState(false);
-  const [showForm, setShowForm] = useState(false);
+  const [creating,    setCreating]    = useState(false);
+  const [showForm,    setShowForm]    = useState(false);
+
+  const [showUpload,  setShowUpload]  = useState(false);
+  const [uploading,   setUploading]   = useState(false);
+  const [uploadFile,  setUploadFile]  = useState<File | null>(null);
+  const [uploadDir,   setUploadDir]   = useState<Collection>("general");
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   function toast(type: "success" | "error", message: string) {
     const id = crypto.randomUUID();
@@ -120,11 +127,30 @@ export default function AdminPage() {
     }
   }
 
+  async function handleUploadDoc(e: React.FormEvent) {
+    e.preventDefault();
+    if (!uploadFile) return;
+    setUploading(true);
+    try {
+      await api.admin.uploadDocument(uploadDir, uploadFile);
+      toast("success", `"${uploadFile.name}" uploaded and ingestion started.`);
+      setUploadFile(null);
+      setShowUpload(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      await loadDocs();
+    } catch (err: unknown) {
+      toast("error", err instanceof Error ? err.message : "Upload failed.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
   const ROLE_BADGE: Record<string, string> = {
     employee:    "bg-slate-100 text-slate-600",
     finance:     "bg-emerald-50 text-emerald-700",
     engineering: "bg-blue-50 text-blue-700",
     marketing:   "bg-amber-50 text-amber-700",
+    hr:          "bg-rose-50 text-rose-700",
     c_level:     "bg-violet-50 text-violet-700",
   };
 
@@ -327,6 +353,13 @@ export default function AdminPage() {
                     Refresh
                   </button>
                   <button
+                    onClick={() => setShowUpload(v => !v)}
+                    className="flex items-center gap-1.5 text-slate-600 hover:text-slate-900 text-sm font-medium px-3 py-2 border border-slate-200 bg-white rounded-lg transition hover:bg-slate-50"
+                  >
+                    {showUpload ? <X className="w-3.5 h-3.5" /> : <Upload className="w-3.5 h-3.5" />}
+                    {showUpload ? "Cancel" : "Upload"}
+                  </button>
+                  <button
                     onClick={handleIngest}
                     disabled={ingesting}
                     className="flex items-center gap-1.5 bg-brand hover:bg-brand-dark disabled:opacity-60 text-white text-sm font-medium px-3 py-2 rounded-lg transition"
@@ -336,6 +369,54 @@ export default function AdminPage() {
                   </button>
                 </div>
               </div>
+
+              {showUpload && (
+                <form
+                  onSubmit={handleUploadDoc}
+                  className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4"
+                >
+                  <p className="font-medium text-slate-800 text-sm">Upload Document</p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Collection</label>
+                      <select
+                        value={uploadDir}
+                        onChange={e => setUploadDir(e.target.value as Collection)}
+                        className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand bg-white"
+                      >
+                        {COLLECTIONS.map(c => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">
+                        File <span className="text-slate-400 font-normal">(.pdf, .md, .docx, .csv)</span>
+                      </label>
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept=".pdf,.md,.docx,.csv"
+                        required
+                        onChange={e => setUploadFile(e.target.files?.[0] ?? null)}
+                        className="w-full px-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand file:mr-2 file:text-xs file:font-medium file:border-0 file:bg-slate-100 file:text-slate-600 file:rounded file:px-2 file:py-1"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <p className="text-xs text-slate-400">
+                      The file will be saved to <code className="bg-slate-100 px-1 rounded">data/{uploadDir}/</code> and ingested automatically.
+                    </p>
+                    <button
+                      type="submit"
+                      disabled={uploading || !uploadFile}
+                      className="bg-brand hover:bg-brand-dark disabled:opacity-60 text-white text-sm font-medium px-4 py-2 rounded-lg transition"
+                    >
+                      {uploading ? "Uploading…" : "Upload & Ingest"}
+                    </button>
+                  </div>
+                </form>
+              )}
 
               <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
                 <table className="w-full text-sm">

@@ -59,6 +59,18 @@ export const api = {
     deleteDocument: (directory: string, filename: string) =>
       request<void>(`/admin/documents/${directory}/${filename}`, { method: "DELETE", headers: headers() }),
 
+    uploadDocument: (directory: string, file: File) => {
+      const t = token();
+      const formData = new FormData();
+      formData.append("file", file);
+      // Do NOT set Content-Type — browser sets multipart/form-data with boundary automatically
+      return request<import("@/types").AdminDocument>(`/admin/documents/${directory}`, {
+        method: "POST",
+        headers: t ? { Authorization: `Bearer ${t}` } : {},
+        body: formData,
+      });
+    },
+
     triggerIngest: () =>
       request<{ message: string }>("/admin/ingest", { method: "POST", headers: headers() }),
   },

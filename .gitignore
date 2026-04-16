@@ -46,6 +46,9 @@ frontend/.npm/
 # Qdrant local storage (if running without Docker)
 qdrant_storage/
 
+# SQLite user/token database
+*.db
+
 # Evaluation outputs (generated, not source)
 data/eval/results.json
 data/eval/ablation_results.json

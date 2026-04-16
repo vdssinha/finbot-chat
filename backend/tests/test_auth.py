@@ -2,24 +2,41 @@
 Unit tests for auth: user CRUD, token lifecycle, access guards.
 
 Usage:
-    python -m pytest backend/api/test_auth.py -v
+    pytest backend/tests/test_auth.py -v
 """
+import sqlite3
 import pytest
 from fastapi import HTTPException
 
 import backend.api.auth as auth
 
 
+def _token_exists(token: str) -> bool:
+    with auth._db() as conn:
+        row = conn.execute("SELECT 1 FROM tokens WHERE token = ?", (token,)).fetchone()
+    return row is not None
+
+
 @pytest.fixture(autouse=True)
 def restore_user_store():
-    """Snapshot and restore the global user/token stores after each test."""
-    original_users  = dict(auth._users)
-    original_tokens = dict(auth._tokens)
+    """Snapshot and restore the SQLite users/tokens tables after each test."""
+    with auth._db() as conn:
+        users_snapshot  = conn.execute("SELECT username, password, role FROM users").fetchall()
+        tokens_snapshot = conn.execute("SELECT token, username, role, session_id FROM tokens").fetchall()
+
     yield
-    auth._users.clear()
-    auth._users.update(original_users)
-    auth._tokens.clear()
-    auth._tokens.update(original_tokens)
+
+    with auth._db() as conn:
+        conn.execute("DELETE FROM tokens")
+        conn.execute("DELETE FROM users")
+        conn.executemany(
+            "INSERT INTO users (username, password, role) VALUES (?, ?, ?)",
+            [(r["username"], r["password"], r["role"]) for r in users_snapshot],
+        )
+        conn.executemany(
+            "INSERT INTO tokens (token, username, role, session_id) VALUES (?, ?, ?, ?)",
+            [(r["token"], r["username"], r["role"], r["session_id"]) for r in tokens_snapshot],
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -104,15 +121,15 @@ class TestDeleteUser:
     def test_deleting_user_invalidates_token(self):
         auth.create_user("tokuser", "pass", "employee")
         token, _ = auth.authenticate("tokuser", "pass")
-        assert token in auth._tokens
+        assert _token_exists(token)
         auth.delete_user("tokuser")
-        assert token not in auth._tokens
+        assert not _token_exists(token)
 
     def test_other_tokens_unaffected_by_delete(self):
         alice_token, _ = auth.authenticate("alice", "password123")
         auth.create_user("tempuser2", "pass", "employee")
         auth.delete_user("tempuser2")
-        assert alice_token in auth._tokens
+        assert _token_exists(alice_token)
 
 
 # ---------------------------------------------------------------------------
@@ -127,7 +144,7 @@ class TestAuthenticate:
 
     def test_token_stored_after_login(self):
         token, _ = auth.authenticate("bob", "password123")
-        assert token in auth._tokens
+        assert _token_exists(token)
 
     def test_session_id_assigned(self):
         token, data = auth.authenticate("carol", "password123")

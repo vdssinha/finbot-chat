@@ -3,7 +3,9 @@ name = "finbot"
 version = "0.1.0"
 description = "Add your description here"
 requires-python = ">=3.13"
-dependencies = []
+dependencies = [
+    "qdrant-client>=1.17.1",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["backend/tests"]

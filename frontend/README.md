@@ -246,11 +246,44 @@ These are used throughout via `bg-brand`, `text-brand`, `hover:bg-brand-dark`, a
 
 Copy `.env.local.example` to `.env.local` to override.
 
+## Prerequisites
+
+| Requirement | Minimum | Recommended |
+|-------------|---------|-------------|
+| Node.js | 18.18.0 | 20 LTS or 22 LTS |
+| npm | 9.0.0 | bundled with Node.js 20/22 |
+
+Next.js 15 hard-requires Node.js ≥ 18.18.0. Older versions will fail at build time. Check your version with `node -v`.
+
+## npm dependencies
+
+**Runtime (`dependencies`):**
+
+| Package | Version | Purpose |
+|---------|---------|---------|
+| `next` | ^15.3 | App Router, React Server Components, file-based routing |
+| `react` | ^19.0 | UI rendering with concurrent features |
+| `react-dom` | ^19.0 | DOM renderer for React 19 |
+| `lucide-react` | ^0.511 | Icon set — tree-shakeable, consistent stroke weight |
+| `react-markdown` | ^9.0 | Renders LLM Markdown output safely as HTML |
+
+**Development (`devDependencies`):**
+
+| Package | Version | Purpose |
+|---------|---------|---------|
+| `typescript` | ^5.0 | Static typing across components and API layer |
+| `tailwindcss` | ^3.4 | Utility-first CSS — no separate stylesheet files |
+| `postcss` | ^8.4 | Required by Tailwind for CSS processing |
+| `autoprefixer` | ^10.4 | Adds vendor prefixes for cross-browser support |
+| `@types/node` | ^22.0 | Node.js type definitions for Next.js config files |
+| `@types/react` | ^19.0 | React 19 type definitions |
+| `@types/react-dom` | ^19.0 | React DOM type definitions |
+
 ## Running locally
 
 ```bash
 npm install
 npm run dev      # development server at http://localhost:3000
-npm run build    # production build
+npm run build    # production build (type-checks + optimises)
 npm run lint     # ESLint check
 ```

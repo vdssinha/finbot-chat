@@ -36,10 +36,15 @@ FinBot is an internal RAG (Retrieval-Augmented Generation) Q&A assistant for Fin
 
 ## Prerequisites
 
-- Python 3.13+
-- Node.js 18+
-- Docker (for Qdrant)
-- A Groq API key — [console.groq.com](https://console.groq.com)
+| Requirement | Minimum | Recommended | Notes |
+|-------------|---------|-------------|-------|
+| Python | 3.13 | 3.13+ | Required by `pyproject.toml` |
+| Node.js | 18.18.0 | 20 LTS or 22 LTS | Next.js 15 hard requirement |
+| npm | 9+ | bundled with Node.js 20/22 | Used to install frontend deps |
+| Docker | any | latest | Runs the Qdrant vector database |
+| Groq API key | — | — | [console.groq.com](https://console.groq.com) — free tier is sufficient |
+
+> **Why Node.js 18.18+?** Next.js 15 dropped support for older Node.js versions. Node.js 20 (LTS) or 22 (LTS) are the safest choices.
 
 ## Quick start
 
@@ -117,7 +122,7 @@ pytest -m integration
 ## Evaluation
 
 ```bash
-# RAGAs metrics on 48 ground-truth QA pairs
+# RAGAs metrics on 56 ground-truth QA pairs
 python -m backend.evaluation.evaluator
 
 # Ablation study across 4 pipeline configurations

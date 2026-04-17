@@ -20,6 +20,7 @@ from backend.api.auth import (
     require_admin,
     update_collection,
     update_role,
+    update_user,
 )
 from backend.api.models import (
     CreateCollectionRequest,
@@ -30,6 +31,7 @@ from backend.api.models import (
     QueryResponse,
     UpdateCollectionRequest,
     UpdateRoleRequest,
+    UpdateUserRequest,
 )
 from backend.pipeline.chain import query as run_query
 
@@ -108,6 +110,11 @@ def admin_list_users(admin: dict = Depends(require_admin)):
 @app.post("/admin/users", status_code=201)
 def admin_create_user(req: CreateUserRequest, admin: dict = Depends(require_admin)):
     return create_user(req.username, req.password, req.role)
+
+
+@app.patch("/admin/users/{username}")
+def admin_update_user(username: str, req: UpdateUserRequest, admin: dict = Depends(require_admin)):
+    return update_user(username, req.username, req.role)
 
 
 @app.delete("/admin/users/{username}", status_code=204)

@@ -51,6 +51,12 @@ export default function AdminPage() {
   const [newCollRoles,   setNewCollRoles]   = useState<string[]>([]);
   const [creatingColl,   setCreatingColl]   = useState(false);
 
+  // User inline edit state
+  const [editingUser,    setEditingUser]    = useState<string | null>(null);  // old username
+  const [editUsername,   setEditUsername]   = useState("");
+  const [editUserRole,   setEditUserRole]   = useState("");
+  const [savingUser,     setSavingUser]     = useState(false);
+
   // Inline edit state
   const [editingRole,    setEditingRole]    = useState<string | null>(null);
   const [editRoleColls,  setEditRoleColls]  = useState<string[]>([]);
@@ -134,6 +140,24 @@ export default function AdminPage() {
       toast("error", err instanceof Error ? err.message : "Failed to create user.");
     } finally {
       setCreating(false);
+    }
+  }
+
+  async function handleUpdateUser() {
+    if (!editingUser) return;
+    setSavingUser(true);
+    try {
+      const updated = await api.admin.updateUser(editingUser, editUsername.trim(), editUserRole);
+      toast("success", `User updated.`);
+      setEditingUser(null);
+      // If username changed, update the local list; otherwise just refresh role/collections
+      setUsers(prev => prev.map(u =>
+        u.username === editingUser ? { ...u, ...updated } : u
+      ));
+    } catch (err: unknown) {
+      toast("error", err instanceof Error ? err.message : "Failed to update user.");
+    } finally {
+      setSavingUser(false);
     }
   }
 
@@ -448,7 +472,55 @@ export default function AdminPage() {
                       <tr>
                         <td colSpan={4} className="px-5 py-8 text-center text-slate-400 text-xs">No users found.</td>
                       </tr>
-                    ) : users.map(u => (
+                    ) : users.map(u => u.username === editingUser ? (
+                      /* ── Edit row ── */
+                      <tr key={u.username} className="bg-brand-light/30">
+                        <td className="px-5 py-3">
+                          <input
+                            type="text"
+                            value={editUsername}
+                            onChange={e => setEditUsername(e.target.value)}
+                            className="w-full px-2 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+                          />
+                        </td>
+                        <td className="px-5 py-3">
+                          <select
+                            value={editUserRole}
+                            onChange={e => setEditUserRole(e.target.value)}
+                            className="w-full px-2 py-1.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand bg-white"
+                          >
+                            {rbacRoles.map(r => (
+                              <option key={r.name} value={r.name}>{r.name.replace(/_/g, " ")}</option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="px-5 py-3 hidden sm:table-cell">
+                          <div className="flex flex-wrap gap-1">
+                            {(rbacRoles.find(r => r.name === editUserRole)?.accessible_collections ?? []).map(c => (
+                              <span key={c} className="text-xs bg-slate-100 text-slate-500 px-1.5 py-0.5 rounded">{c}</span>
+                            ))}
+                          </div>
+                        </td>
+                        <td className="px-5 py-3 text-right">
+                          <div className="flex items-center justify-end gap-2">
+                            <button
+                              onClick={handleUpdateUser}
+                              disabled={savingUser || !editUsername.trim()}
+                              className="text-xs bg-brand hover:bg-brand-dark text-white px-3 py-1.5 rounded-lg transition disabled:opacity-60"
+                            >
+                              {savingUser ? "Saving…" : "Save"}
+                            </button>
+                            <button
+                              onClick={() => setEditingUser(null)}
+                              className="text-xs text-slate-500 hover:text-slate-700 px-3 py-1.5 rounded-lg border border-slate-200 bg-white transition"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ) : (
+                      /* ── Normal row ── */
                       <tr key={u.username} className="hover:bg-slate-50 transition-colors">
                         <td className="px-5 py-3.5 font-medium text-slate-800">{u.username}</td>
                         <td className="px-5 py-3.5">
@@ -464,14 +536,24 @@ export default function AdminPage() {
                           </div>
                         </td>
                         <td className="px-5 py-3.5 text-right">
-                          <button
-                            onClick={() => handleDeleteUser(u.username)}
-                            disabled={u.username === user?.username}
-                            title={u.username === user?.username ? "Cannot delete yourself" : `Delete ${u.username}`}
-                            className="text-slate-400 hover:text-red-500 disabled:opacity-30 disabled:cursor-not-allowed transition-colors p-1 rounded"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              onClick={() => { setEditingUser(u.username); setEditUsername(u.username); setEditUserRole(u.role); }}
+                              disabled={u.username === user?.username}
+                              title={u.username === user?.username ? "Cannot edit yourself" : `Edit ${u.username}`}
+                              className="text-slate-400 hover:text-brand disabled:opacity-30 disabled:cursor-not-allowed transition-colors p-1 rounded"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            <button
+                              onClick={() => handleDeleteUser(u.username)}
+                              disabled={u.username === user?.username}
+                              title={u.username === user?.username ? "Cannot delete yourself" : `Delete ${u.username}`}
+                              className="text-slate-400 hover:text-red-500 disabled:opacity-30 disabled:cursor-not-allowed transition-colors p-1 rounded"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     ))}

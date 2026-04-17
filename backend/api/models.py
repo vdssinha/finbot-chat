@@ -26,6 +26,11 @@ class CreateCollectionRequest(BaseModel):
     accessible_by_roles: list[str]
 
 
+class UpdateUserRequest(BaseModel):
+    username: str
+    role: str
+
+
 class UpdateRoleRequest(BaseModel):
     accessible_collections: list[str]
 

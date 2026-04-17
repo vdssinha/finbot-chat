@@ -309,6 +309,31 @@ def create_user(username: str, password: str, role: str) -> dict:
     return {"username": username, "role": role, "accessible_collections": role_collections.get(role, [])}
 
 
+def update_user(old_username: str, new_username: str, new_role: str) -> dict:
+    valid_roles = {r["name"] for r in list_roles_db()}
+    if new_role not in valid_roles:
+        raise HTTPException(status_code=400, detail=f"Invalid role. Must be one of {sorted(valid_roles)}")
+    with _db() as conn:
+        if not conn.execute("SELECT 1 FROM users WHERE username = ?", (old_username,)).fetchone():
+            raise HTTPException(status_code=404, detail=f"User '{old_username}' not found")
+        if new_username != old_username:
+            if conn.execute("SELECT 1 FROM users WHERE username = ?", (new_username,)).fetchone():
+                raise HTTPException(status_code=409, detail=f"Username '{new_username}' already taken")
+        # Defer FK checks to commit so we can rename username in both tables atomically.
+        # Without this, changing users.username would break the tokens FK before tokens is updated.
+        conn.execute("PRAGMA defer_foreign_keys = ON")
+        conn.execute(
+            "UPDATE users SET username = ?, role = ? WHERE username = ?",
+            (new_username, new_role, old_username),
+        )
+        conn.execute(
+            "UPDATE tokens SET username = ?, role = ? WHERE username = ?",
+            (new_username, new_role, old_username),
+        )
+    role_collections = get_role_accessible_collections()
+    return {"username": new_username, "role": new_role, "accessible_collections": role_collections.get(new_role, [])}
+
+
 def delete_user(username: str) -> None:
     with _db() as conn:
         affected = conn.execute("DELETE FROM users WHERE username = ?", (username,)).rowcount

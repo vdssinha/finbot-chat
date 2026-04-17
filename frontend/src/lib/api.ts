@@ -50,6 +50,13 @@ export const api = {
         body: JSON.stringify({ username, password, role }),
       }),
 
+    updateUser: (oldUsername: string, newUsername: string, role: string) =>
+      request<import("@/types").AdminUser>(`/admin/users/${oldUsername}`, {
+        method: "PATCH",
+        headers: headers(),
+        body: JSON.stringify({ username: newUsername, role }),
+      }),
+
     deleteUser: (username: string) =>
       request<void>(`/admin/users/${username}`, { method: "DELETE", headers: headers() }),
 

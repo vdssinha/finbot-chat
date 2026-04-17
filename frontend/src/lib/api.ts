@@ -53,6 +53,46 @@ export const api = {
     deleteUser: (username: string) =>
       request<void>(`/admin/users/${username}`, { method: "DELETE", headers: headers() }),
 
+    listRoles: () =>
+      request<import("@/types").AdminRole[]>("/admin/roles", { headers: headers() }),
+
+    createRole: (name: string, accessible_collections: string[]) =>
+      request<import("@/types").AdminRole>("/admin/roles", {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({ name, accessible_collections }),
+      }),
+
+    updateRole: (name: string, accessible_collections: string[]) =>
+      request<import("@/types").AdminRole>(`/admin/roles/${name}`, {
+        method: "PATCH",
+        headers: headers(),
+        body: JSON.stringify({ accessible_collections }),
+      }),
+
+    deleteRole: (name: string) =>
+      request<void>(`/admin/roles/${name}`, { method: "DELETE", headers: headers() }),
+
+    listCollections: () =>
+      request<import("@/types").AdminCollection[]>("/admin/collections", { headers: headers() }),
+
+    createCollection: (name: string, accessible_by_roles: string[]) =>
+      request<import("@/types").AdminCollection>("/admin/collections", {
+        method: "POST",
+        headers: headers(),
+        body: JSON.stringify({ name, accessible_by_roles }),
+      }),
+
+    updateCollection: (name: string, accessible_by_roles: string[]) =>
+      request<import("@/types").AdminCollection>(`/admin/collections/${name}`, {
+        method: "PATCH",
+        headers: headers(),
+        body: JSON.stringify({ accessible_by_roles }),
+      }),
+
+    deleteCollection: (name: string) =>
+      request<void>(`/admin/collections/${name}`, { method: "DELETE", headers: headers() }),
+
     listDocuments: () =>
       request<import("@/types").AdminDocument[]>("/admin/documents", { headers: headers() }),
 

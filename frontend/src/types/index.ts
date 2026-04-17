@@ -1,5 +1,5 @@
-export type Role = "employee" | "finance" | "engineering" | "marketing" | "hr" | "c_level";
-export type Collection = "general" | "finance" | "engineering" | "marketing" | "hr";
+export type Role = string;
+export type Collection = string;
 
 export interface User {
   username: string;
@@ -43,4 +43,14 @@ export interface AdminDocument {
   directory: string;
   collection: Collection;
   size_kb: number;
+}
+
+export interface AdminRole {
+  name: string;
+  accessible_collections: string[];
+}
+
+export interface AdminCollection {
+  name: string;
+  accessible_by_roles: string[];
 }

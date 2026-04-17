@@ -7,7 +7,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from backend.ingestion.config import COLLECTION_ACCESS_ROLES, DB_PATH, ROLE_ACCESSIBLE_COLLECTIONS
 
-VALID_ROLES = set(ROLE_ACCESSIBLE_COLLECTIONS.keys())
+VALID_ROLES = set(ROLE_ACCESSIBLE_COLLECTIONS.keys())  # kept for backward compat
 
 _DEMO_USERS = [
     ("alice", "password123", "employee"),
@@ -51,7 +51,21 @@ def _init_db() -> None:
                 session_id TEXT NOT NULL,
                 FOREIGN KEY (username) REFERENCES users(username) ON DELETE CASCADE
             );
+            CREATE TABLE IF NOT EXISTS collections (
+                name TEXT PRIMARY KEY
+            );
+            CREATE TABLE IF NOT EXISTS roles (
+                name TEXT PRIMARY KEY
+            );
+            CREATE TABLE IF NOT EXISTS role_collection_access (
+                role_name       TEXT NOT NULL,
+                collection_name TEXT NOT NULL,
+                PRIMARY KEY (role_name, collection_name),
+                FOREIGN KEY (role_name)       REFERENCES roles(name)       ON DELETE CASCADE,
+                FOREIGN KEY (collection_name) REFERENCES collections(name) ON DELETE CASCADE
+            );
         """)
+
         existing = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
         if existing == 0:
             conn.executemany(
@@ -59,8 +73,172 @@ def _init_db() -> None:
                 _DEMO_USERS,
             )
 
+        if conn.execute("SELECT COUNT(*) FROM collections").fetchone()[0] == 0:
+            for collection in COLLECTION_ACCESS_ROLES:
+                conn.execute("INSERT OR IGNORE INTO collections (name) VALUES (?)", (collection,))
+
+        if conn.execute("SELECT COUNT(*) FROM roles").fetchone()[0] == 0:
+            for role in ROLE_ACCESSIBLE_COLLECTIONS:
+                conn.execute("INSERT OR IGNORE INTO roles (name) VALUES (?)", (role,))
+
+        if conn.execute("SELECT COUNT(*) FROM role_collection_access").fetchone()[0] == 0:
+            for role, colls in ROLE_ACCESSIBLE_COLLECTIONS.items():
+                for coll in colls:
+                    conn.execute(
+                        "INSERT OR IGNORE INTO role_collection_access (role_name, collection_name) VALUES (?, ?)",
+                        (role, coll),
+                    )
+
 
 _init_db()
+
+
+# ---------------------------------------------------------------------------
+# RBAC lookups — DB-backed
+# ---------------------------------------------------------------------------
+
+def get_collection_access_roles() -> dict[str, list[str]]:
+    with _db() as conn:
+        rows = conn.execute(
+            "SELECT collection_name, role_name FROM role_collection_access ORDER BY collection_name, role_name"
+        ).fetchall()
+    result: dict[str, list[str]] = {}
+    for row in rows:
+        result.setdefault(row["collection_name"], []).append(row["role_name"])
+    return result
+
+
+def get_role_accessible_collections() -> dict[str, list[str]]:
+    with _db() as conn:
+        rows = conn.execute(
+            "SELECT role_name, collection_name FROM role_collection_access ORDER BY role_name, collection_name"
+        ).fetchall()
+    result: dict[str, list[str]] = {}
+    for row in rows:
+        result.setdefault(row["role_name"], []).append(row["collection_name"])
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Role management
+# ---------------------------------------------------------------------------
+
+def list_roles_db() -> list[dict]:
+    with _db() as conn:
+        roles = conn.execute("SELECT name FROM roles ORDER BY name").fetchall()
+        access_rows = conn.execute("SELECT role_name, collection_name FROM role_collection_access").fetchall()
+    role_collections: dict[str, list[str]] = {}
+    for row in access_rows:
+        role_collections.setdefault(row["role_name"], []).append(row["collection_name"])
+    return [
+        {"name": r["name"], "accessible_collections": sorted(role_collections.get(r["name"], []))}
+        for r in roles
+    ]
+
+
+def create_role(name: str, accessible_collections: list[str]) -> dict:
+    with _db() as conn:
+        known = {r["name"] for r in conn.execute("SELECT name FROM collections").fetchall()}
+    unknown = set(accessible_collections) - known
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"Unknown collections: {sorted(unknown)}")
+    try:
+        with _db() as conn:
+            conn.execute("INSERT INTO roles (name) VALUES (?)", (name,))
+            for coll in accessible_collections:
+                conn.execute(
+                    "INSERT INTO role_collection_access (role_name, collection_name) VALUES (?, ?)",
+                    (name, coll),
+                )
+    except sqlite3.IntegrityError:
+        raise HTTPException(status_code=409, detail=f"Role '{name}' already exists")
+    return {"name": name, "accessible_collections": sorted(accessible_collections)}
+
+
+def update_role(name: str, accessible_collections: list[str]) -> dict:
+    with _db() as conn:
+        if not conn.execute("SELECT 1 FROM roles WHERE name = ?", (name,)).fetchone():
+            raise HTTPException(status_code=404, detail=f"Role '{name}' not found")
+        known = {r["name"] for r in conn.execute("SELECT name FROM collections").fetchall()}
+    unknown = set(accessible_collections) - known
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"Unknown collections: {sorted(unknown)}")
+    with _db() as conn:
+        conn.execute("DELETE FROM role_collection_access WHERE role_name = ?", (name,))
+        for coll in accessible_collections:
+            conn.execute(
+                "INSERT INTO role_collection_access (role_name, collection_name) VALUES (?, ?)",
+                (name, coll),
+            )
+    return {"name": name, "accessible_collections": sorted(accessible_collections)}
+
+
+def delete_role(name: str) -> None:
+    with _db() as conn:
+        affected = conn.execute("DELETE FROM roles WHERE name = ?", (name,)).rowcount
+    if affected == 0:
+        raise HTTPException(status_code=404, detail=f"Role '{name}' not found")
+
+
+# ---------------------------------------------------------------------------
+# Collection management
+# ---------------------------------------------------------------------------
+
+def list_collections_db() -> list[dict]:
+    with _db() as conn:
+        collections = conn.execute("SELECT name FROM collections ORDER BY name").fetchall()
+        access_rows = conn.execute("SELECT collection_name, role_name FROM role_collection_access").fetchall()
+    collection_roles: dict[str, list[str]] = {}
+    for row in access_rows:
+        collection_roles.setdefault(row["collection_name"], []).append(row["role_name"])
+    return [
+        {"name": c["name"], "accessible_by_roles": sorted(collection_roles.get(c["name"], []))}
+        for c in collections
+    ]
+
+
+def create_collection(name: str, accessible_by_roles: list[str]) -> dict:
+    with _db() as conn:
+        known = {r["name"] for r in conn.execute("SELECT name FROM roles").fetchall()}
+    unknown = set(accessible_by_roles) - known
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"Unknown roles: {sorted(unknown)}")
+    try:
+        with _db() as conn:
+            conn.execute("INSERT INTO collections (name) VALUES (?)", (name,))
+            for role in accessible_by_roles:
+                conn.execute(
+                    "INSERT INTO role_collection_access (role_name, collection_name) VALUES (?, ?)",
+                    (role, name),
+                )
+    except sqlite3.IntegrityError:
+        raise HTTPException(status_code=409, detail=f"Collection '{name}' already exists")
+    return {"name": name, "accessible_by_roles": sorted(accessible_by_roles)}
+
+
+def update_collection(name: str, accessible_by_roles: list[str]) -> dict:
+    with _db() as conn:
+        if not conn.execute("SELECT 1 FROM collections WHERE name = ?", (name,)).fetchone():
+            raise HTTPException(status_code=404, detail=f"Collection '{name}' not found")
+        known = {r["name"] for r in conn.execute("SELECT name FROM roles").fetchall()}
+    unknown = set(accessible_by_roles) - known
+    if unknown:
+        raise HTTPException(status_code=400, detail=f"Unknown roles: {sorted(unknown)}")
+    with _db() as conn:
+        conn.execute("DELETE FROM role_collection_access WHERE collection_name = ?", (name,))
+        for role in accessible_by_roles:
+            conn.execute(
+                "INSERT INTO role_collection_access (role_name, collection_name) VALUES (?, ?)",
+                (role, name),
+            )
+    return {"name": name, "accessible_by_roles": sorted(accessible_by_roles)}
+
+
+def delete_collection(name: str) -> None:
+    with _db() as conn:
+        affected = conn.execute("DELETE FROM collections WHERE name = ?", (name,)).rowcount
+    if affected == 0:
+        raise HTTPException(status_code=404, detail=f"Collection '{name}' not found")
 
 
 # ---------------------------------------------------------------------------
@@ -102,21 +280,23 @@ def require_admin(user: dict = Depends(get_current_user)) -> dict:
 
 
 def list_users() -> list[dict]:
+    role_collections = get_role_accessible_collections()
     with _db() as conn:
         rows = conn.execute("SELECT username, role FROM users ORDER BY username").fetchall()
     return [
         {
             "username": r["username"],
             "role": r["role"],
-            "accessible_collections": ROLE_ACCESSIBLE_COLLECTIONS[r["role"]],
+            "accessible_collections": role_collections.get(r["role"], []),
         }
         for r in rows
     ]
 
 
 def create_user(username: str, password: str, role: str) -> dict:
-    if role not in VALID_ROLES:
-        raise HTTPException(status_code=400, detail=f"Invalid role. Must be one of {sorted(VALID_ROLES)}")
+    valid_roles = {r["name"] for r in list_roles_db()}
+    if role not in valid_roles:
+        raise HTTPException(status_code=400, detail=f"Invalid role. Must be one of {sorted(valid_roles)}")
     try:
         with _db() as conn:
             conn.execute(
@@ -125,7 +305,8 @@ def create_user(username: str, password: str, role: str) -> dict:
             )
     except sqlite3.IntegrityError:
         raise HTTPException(status_code=409, detail=f"User '{username}' already exists")
-    return {"username": username, "role": role, "accessible_collections": ROLE_ACCESSIBLE_COLLECTIONS[role]}
+    role_collections = get_role_accessible_collections()
+    return {"username": username, "role": role, "accessible_collections": role_collections.get(role, [])}
 
 
 def delete_user(username: str) -> None:

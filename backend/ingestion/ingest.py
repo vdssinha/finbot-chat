@@ -10,8 +10,6 @@ from qdrant_client.models import Distance, PointStruct, VectorParams
 
 from backend.clients import get_embedder, get_qdrant_client
 from .config import (
-    COLLECTION_ACCESS_ROLES,
-    DIR_TO_COLLECTION,
     EMBED_BATCH_SIZE,
     EMBEDDING_DIM,
     QDRANT_COLLECTION,
@@ -37,7 +35,8 @@ def _embed(texts: list[str]) -> list[list[float]]:
 
 
 def ingest_file(file_path: str, collection: str) -> None:
-    access_roles = COLLECTION_ACCESS_ROLES[collection]
+    from backend.api.auth import get_collection_access_roles
+    access_roles = get_collection_access_roles().get(collection, [])
     chunks = parse_and_chunk(file_path, collection, access_roles)
 
     points: list[PointStruct] = []
@@ -58,10 +57,11 @@ def ingest_file(file_path: str, collection: str) -> None:
 
 
 def ingest_directory(directory: str) -> None:
+    from backend.api.auth import get_collection_access_roles
     path = Path(directory)
-    collection = DIR_TO_COLLECTION.get(path.name)
-    if collection is None:
-        raise ValueError(f"Unknown directory '{path.name}'. Must be one of {list(DIR_TO_COLLECTION)}")
+    collection = path.name  # directory name == collection name
+    if collection not in get_collection_access_roles():
+        raise ValueError(f"Unknown collection '{collection}'. Run admin panel to register it first.")
 
     files = [f for f in path.iterdir() if f.suffix.lower() in SUPPORTED_EXTENSIONS]
     if not files:
@@ -74,9 +74,10 @@ def ingest_directory(directory: str) -> None:
 
 
 def ingest_all(data_raw_dir: str = "data") -> None:
+    from backend.api.auth import get_collection_access_roles
     _ensure_collection()
-    for dir_name in DIR_TO_COLLECTION:
-        dir_path = Path(data_raw_dir) / dir_name
+    for collection_name in get_collection_access_roles():
+        dir_path = Path(data_raw_dir) / collection_name
         if dir_path.exists():
             ingest_directory(str(dir_path))
 

@@ -1,15 +1,15 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, RefreshCw, Trash2, Upload, Users, FileText, AlertCircle, CheckCircle2, X } from "lucide-react";
+import {
+  Plus, RefreshCw, Trash2, Upload, Users, FileText,
+  AlertCircle, CheckCircle2, X, Shield, Lock, Pencil,
+} from "lucide-react";
 import { api } from "@/lib/api";
 import Sidebar from "@/components/Sidebar";
-import type { AdminDocument, AdminUser, Collection, User } from "@/types";
+import type { AdminCollection, AdminDocument, AdminRole, AdminUser, User } from "@/types";
 
-const ROLES       = ["employee", "finance", "engineering", "marketing", "hr", "c_level"] as const;
-const COLLECTIONS = ["general", "finance", "engineering", "marketing", "hr"] as const;
-
-type Tab = "users" | "documents";
+type Tab = "users" | "documents" | "access";
 
 interface Toast { id: string; type: "success" | "error"; message: string }
 
@@ -23,15 +23,41 @@ export default function AdminPage() {
   const [loading,   setLoading]   = useState(false);
   const [ingesting, setIngesting] = useState(false);
 
-  const [newUser, setNewUser] = useState({ username: "", password: "", role: "employee" as typeof ROLES[number] });
-  const [creating,    setCreating]    = useState(false);
-  const [showForm,    setShowForm]    = useState(false);
+  // Role/collection state for dropdowns and Access Control tab
+  const [rbacRoles,       setRbacRoles]       = useState<AdminRole[]>([]);
+  const [rbacCollections, setRbacCollections] = useState<AdminCollection[]>([]);
 
+  // New user form
+  const [newUser,   setNewUser]   = useState({ username: "", password: "", role: "" });
+  const [creating,  setCreating]  = useState(false);
+  const [showForm,  setShowForm]  = useState(false);
+
+  // Upload document form
   const [showUpload,  setShowUpload]  = useState(false);
   const [uploading,   setUploading]   = useState(false);
   const [uploadFile,  setUploadFile]  = useState<File | null>(null);
-  const [uploadDir,   setUploadDir]   = useState<Collection>("general");
+  const [uploadDir,   setUploadDir]   = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // New role form
+  const [showNewRole,    setShowNewRole]    = useState(false);
+  const [newRoleName,    setNewRoleName]    = useState("");
+  const [newRoleColls,   setNewRoleColls]   = useState<string[]>([]);
+  const [creatingRole,   setCreatingRole]   = useState(false);
+
+  // New collection form
+  const [showNewColl,    setShowNewColl]    = useState(false);
+  const [newCollName,    setNewCollName]    = useState("");
+  const [newCollRoles,   setNewCollRoles]   = useState<string[]>([]);
+  const [creatingColl,   setCreatingColl]   = useState(false);
+
+  // Inline edit state
+  const [editingRole,    setEditingRole]    = useState<string | null>(null);
+  const [editRoleColls,  setEditRoleColls]  = useState<string[]>([]);
+  const [savingRole,     setSavingRole]     = useState(false);
+  const [editingColl,    setEditingColl]    = useState<string | null>(null);
+  const [editCollRoles,  setEditCollRoles]  = useState<string[]>([]);
+  const [savingColl,     setSavingColl]     = useState(false);
 
   function toast(type: "success" | "error", message: string) {
     const id = crypto.randomUUID();
@@ -48,6 +74,24 @@ export default function AdminPage() {
     try { setDocs(await api.admin.listDocuments()); }
     catch { toast("error", "Failed to load documents."); }
   }, []);
+
+  const loadRbacRoles = useCallback(async () => {
+    try {
+      const roles = await api.admin.listRoles();
+      setRbacRoles(roles);
+      if (!newUser.role && roles.length > 0) setNewUser(u => ({ ...u, role: roles[0].name }));
+    }
+    catch { toast("error", "Failed to load roles."); }
+  }, [newUser.role]);
+
+  const loadRbacCollections = useCallback(async () => {
+    try {
+      const colls = await api.admin.listCollections();
+      setRbacCollections(colls);
+      if (!uploadDir && colls.length > 0) setUploadDir(colls[0].name);
+    }
+    catch { toast("error", "Failed to load collections."); }
+  }, [uploadDir]);
 
   useEffect(() => {
     const token = localStorage.getItem("finbot_token");
@@ -72,8 +116,9 @@ export default function AdminPage() {
   useEffect(() => {
     if (!user) return;
     setLoading(true);
-    Promise.all([loadUsers(), loadDocs()]).finally(() => setLoading(false));
-  }, [user, loadUsers, loadDocs]);
+    Promise.all([loadUsers(), loadDocs(), loadRbacRoles(), loadRbacCollections()])
+      .finally(() => setLoading(false));
+  }, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function handleCreateUser(e: React.FormEvent) {
     e.preventDefault();
@@ -82,7 +127,7 @@ export default function AdminPage() {
     try {
       await api.admin.createUser(newUser.username.trim(), newUser.password, newUser.role);
       toast("success", `User "${newUser.username}" created.`);
-      setNewUser({ username: "", password: "", role: "employee" });
+      setNewUser({ username: "", password: "", role: rbacRoles[0]?.name ?? "" });
       setShowForm(false);
       await loadUsers();
     } catch (err: unknown) {
@@ -145,6 +190,96 @@ export default function AdminPage() {
     }
   }
 
+  async function handleCreateRole(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newRoleName.trim()) return;
+    setCreatingRole(true);
+    try {
+      await api.admin.createRole(newRoleName.trim(), newRoleColls);
+      toast("success", `Role "${newRoleName}" created.`);
+      setNewRoleName(""); setNewRoleColls([]); setShowNewRole(false);
+      await loadRbacRoles();
+    } catch (err: unknown) {
+      toast("error", err instanceof Error ? err.message : "Failed to create role.");
+    } finally {
+      setCreatingRole(false);
+    }
+  }
+
+  async function handleDeleteRole(name: string) {
+    if (!confirm(`Delete role "${name}"? Users with this role will lose access.`)) return;
+    try {
+      await api.admin.deleteRole(name);
+      toast("success", `Role "${name}" deleted.`);
+      await loadRbacRoles();
+    } catch {
+      toast("error", "Failed to delete role.");
+    }
+  }
+
+  async function handleCreateCollection(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newCollName.trim()) return;
+    setCreatingColl(true);
+    try {
+      await api.admin.createCollection(newCollName.trim(), newCollRoles);
+      toast("success", `Collection "${newCollName}" created.`);
+      setNewCollName(""); setNewCollRoles([]); setShowNewColl(false);
+      await loadRbacCollections();
+    } catch (err: unknown) {
+      toast("error", err instanceof Error ? err.message : "Failed to create collection.");
+    } finally {
+      setCreatingColl(false);
+    }
+  }
+
+  async function handleDeleteCollection(name: string) {
+    if (!confirm(`Delete collection "${name}"? This removes all access mappings.`)) return;
+    try {
+      await api.admin.deleteCollection(name);
+      toast("success", `Collection "${name}" deleted.`);
+      await loadRbacCollections();
+    } catch {
+      toast("error", "Failed to delete collection.");
+    }
+  }
+
+  async function handleUpdateRole() {
+    if (!editingRole) return;
+    setSavingRole(true);
+    try {
+      await api.admin.updateRole(editingRole, editRoleColls);
+      toast("success", `Role "${editingRole}" updated.`);
+      setEditingRole(null);
+      await loadRbacRoles();
+    } catch (err: unknown) {
+      toast("error", err instanceof Error ? err.message : "Failed to update role.");
+    } finally {
+      setSavingRole(false);
+    }
+  }
+
+  async function handleUpdateCollection() {
+    if (!editingColl) return;
+    setSavingColl(true);
+    try {
+      await api.admin.updateCollection(editingColl, editCollRoles);
+      toast("success", `Collection "${editingColl}" updated.`);
+      setEditingColl(null);
+      await loadRbacCollections();
+    } catch (err: unknown) {
+      toast("error", err instanceof Error ? err.message : "Failed to update collection.");
+    } finally {
+      setSavingColl(false);
+    }
+  }
+
+  function toggleCheckbox<T extends string>(
+    list: T[], item: T, setter: (fn: (prev: T[]) => T[]) => void
+  ) {
+    setter(prev => prev.includes(item) ? prev.filter(x => x !== item) : [...prev, item]);
+  }
+
   const ROLE_BADGE: Record<string, string> = {
     employee:    "bg-slate-100 text-slate-600",
     finance:     "bg-emerald-50 text-emerald-700",
@@ -161,6 +296,9 @@ export default function AdminPage() {
     marketing:   "bg-amber-50 text-amber-700",
     hr:          "bg-rose-50 text-rose-700",
   };
+
+  const badgeFor = (map: Record<string, string>, key: string) =>
+    map[key] ?? "bg-slate-100 text-slate-600";
 
   return (
     <div className="flex h-screen bg-slate-100">
@@ -198,7 +336,11 @@ export default function AdminPage() {
 
         {/* Tab bar */}
         <div className="bg-white border-b border-slate-200 px-6 flex gap-0 shrink-0">
-          {([["users", Users, "Users"], ["documents", FileText, "Documents"]] as const).map(([key, Icon, label]) => (
+          {([
+            ["users",     Users,   "Users"],
+            ["documents", FileText,"Documents"],
+            ["access",    Shield,  "Access Control"],
+          ] as const).map(([key, Icon, label]) => (
             <button
               key={key}
               onClick={() => setTab(key)}
@@ -220,6 +362,7 @@ export default function AdminPage() {
           {loading ? (
             <div className="flex items-center justify-center h-40 text-slate-400 text-sm">Loading…</div>
           ) : tab === "users" ? (
+
             /* ── Users tab ─────────────────────────────────── */
             <div className="space-y-4 max-w-4xl">
               <div className="flex items-center justify-between">
@@ -269,11 +412,11 @@ export default function AdminPage() {
                       <label className="block text-xs font-medium text-slate-600 mb-1">Role</label>
                       <select
                         value={newUser.role}
-                        onChange={e => setNewUser(u => ({ ...u, role: e.target.value as typeof ROLES[number] }))}
+                        onChange={e => setNewUser(u => ({ ...u, role: e.target.value }))}
                         className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand bg-white"
                       >
-                        {ROLES.map(r => (
-                          <option key={r} value={r}>{r.replace("_", " ")}</option>
+                        {rbacRoles.map(r => (
+                          <option key={r.name} value={r.name}>{r.name.replace(/_/g, " ")}</option>
                         ))}
                       </select>
                     </div>
@@ -309,8 +452,8 @@ export default function AdminPage() {
                       <tr key={u.username} className="hover:bg-slate-50 transition-colors">
                         <td className="px-5 py-3.5 font-medium text-slate-800">{u.username}</td>
                         <td className="px-5 py-3.5">
-                          <span className={`text-xs px-2 py-0.5 rounded-full font-medium capitalize ${ROLE_BADGE[u.role] ?? "bg-slate-100 text-slate-600"}`}>
-                            {u.role.replace("_", " ")}
+                          <span className={`text-xs px-2 py-0.5 rounded-full font-medium capitalize ${badgeFor(ROLE_BADGE, u.role)}`}>
+                            {u.role.replace(/_/g, " ")}
                           </span>
                         </td>
                         <td className="px-5 py-3.5 hidden sm:table-cell">
@@ -336,7 +479,9 @@ export default function AdminPage() {
                 </table>
               </div>
             </div>
-          ) : (
+
+          ) : tab === "documents" ? (
+
             /* ── Documents tab ──────────────────────────────── */
             <div className="space-y-4 max-w-4xl">
               <div className="flex items-center justify-between">
@@ -381,11 +526,11 @@ export default function AdminPage() {
                       <label className="block text-xs font-medium text-slate-600 mb-1">Collection</label>
                       <select
                         value={uploadDir}
-                        onChange={e => setUploadDir(e.target.value as Collection)}
+                        onChange={e => setUploadDir(e.target.value)}
                         className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand bg-white"
                       >
-                        {COLLECTIONS.map(c => (
-                          <option key={c} value={c}>{c}</option>
+                        {rbacCollections.map(c => (
+                          <option key={c.name} value={c.name}>{c.name}</option>
                         ))}
                       </select>
                     </div>
@@ -444,7 +589,7 @@ export default function AdminPage() {
                           </div>
                         </td>
                         <td className="px-5 py-3.5">
-                          <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${COLL_BADGE[d.collection] ?? "bg-slate-100 text-slate-600"}`}>
+                          <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${badgeFor(COLL_BADGE, d.collection)}`}>
                             {d.collection}
                           </span>
                         </td>
@@ -470,6 +615,339 @@ export default function AdminPage() {
                   {[...new Set(docs.map(d => d.collection))].join(", ")} collection{[...new Set(docs.map(d => d.collection))].length !== 1 ? "s" : ""}
                 </p>
               )}
+            </div>
+
+          ) : (
+
+            /* ── Access Control tab ─────────────────────────── */
+            <div className="space-y-8 max-w-4xl">
+
+              {/* Roles section */}
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="font-semibold text-slate-900 flex items-center gap-2">
+                      <Lock className="w-4 h-4 text-slate-500" /> Roles
+                    </h2>
+                    <p className="text-xs text-slate-400 mt-0.5">Define roles and their collection access</p>
+                  </div>
+                  <button
+                    onClick={() => setShowNewRole(v => !v)}
+                    className="flex items-center gap-1.5 bg-brand hover:bg-brand-dark text-white text-sm font-medium px-3 py-2 rounded-lg transition"
+                  >
+                    {showNewRole ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                    {showNewRole ? "Cancel" : "New Role"}
+                  </button>
+                </div>
+
+                {showNewRole && (
+                  <form
+                    onSubmit={handleCreateRole}
+                    className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4"
+                  >
+                    <p className="font-medium text-slate-800 text-sm">Create New Role</p>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Role name</label>
+                      <input
+                        type="text"
+                        value={newRoleName}
+                        onChange={e => setNewRoleName(e.target.value)}
+                        placeholder="e.g. legal"
+                        required
+                        className="w-full max-w-xs px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-2">Collections this role can access</label>
+                      <div className="flex flex-wrap gap-3">
+                        {rbacCollections.map(c => (
+                          <label key={c.name} className="flex items-center gap-2 cursor-pointer text-sm">
+                            <input
+                              type="checkbox"
+                              checked={newRoleColls.includes(c.name)}
+                              onChange={() => toggleCheckbox(newRoleColls, c.name, setNewRoleColls)}
+                              className="accent-brand"
+                            />
+                            <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${badgeFor(COLL_BADGE, c.name)}`}>
+                              {c.name}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={creatingRole}
+                        className="bg-brand hover:bg-brand-dark disabled:opacity-60 text-white text-sm font-medium px-4 py-2 rounded-lg transition"
+                      >
+                        {creatingRole ? "Creating…" : "Create Role"}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-slate-100 bg-slate-50">
+                        <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Role</th>
+                        <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Accessible Collections</th>
+                        <th className="px-5 py-3" />
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {rbacRoles.length === 0 ? (
+                        <tr>
+                          <td colSpan={3} className="px-5 py-8 text-center text-slate-400 text-xs">No roles defined.</td>
+                        </tr>
+                      ) : rbacRoles.map(r => r.name === editingRole ? (
+                        <tr key={r.name} className="bg-brand-light/30">
+                          <td className="px-5 py-3.5">
+                            <span className={`text-xs px-2 py-0.5 rounded-full font-medium capitalize ${badgeFor(ROLE_BADGE, r.name)}`}>
+                              {r.name.replace(/_/g, " ")}
+                            </span>
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <div className="flex flex-wrap gap-3">
+                              {rbacCollections.map(c => (
+                                <label key={c.name} className="flex items-center gap-1.5 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={editRoleColls.includes(c.name)}
+                                    onChange={() => toggleCheckbox(editRoleColls, c.name, setEditRoleColls)}
+                                    className="accent-brand"
+                                  />
+                                  <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${badgeFor(COLL_BADGE, c.name)}`}>
+                                    {c.name}
+                                  </span>
+                                </label>
+                              ))}
+                            </div>
+                          </td>
+                          <td className="px-5 py-3.5 text-right">
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                onClick={handleUpdateRole}
+                                disabled={savingRole}
+                                className="text-xs bg-brand hover:bg-brand-dark text-white px-3 py-1.5 rounded-lg transition disabled:opacity-60"
+                              >
+                                {savingRole ? "Saving…" : "Save"}
+                              </button>
+                              <button
+                                onClick={() => setEditingRole(null)}
+                                className="text-xs text-slate-500 hover:text-slate-700 px-3 py-1.5 rounded-lg border border-slate-200 bg-white transition"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ) : (
+                        <tr key={r.name} className="hover:bg-slate-50 transition-colors">
+                          <td className="px-5 py-3.5">
+                            <span className={`text-xs px-2 py-0.5 rounded-full font-medium capitalize ${badgeFor(ROLE_BADGE, r.name)}`}>
+                              {r.name.replace(/_/g, " ")}
+                            </span>
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <div className="flex flex-wrap gap-1">
+                              {r.accessible_collections.length === 0
+                                ? <span className="text-xs text-slate-400 italic">none</span>
+                                : r.accessible_collections.map(c => (
+                                  <span key={c} className={`text-xs px-2 py-0.5 rounded-full font-medium ${badgeFor(COLL_BADGE, c)}`}>{c}</span>
+                                ))
+                              }
+                            </div>
+                          </td>
+                          <td className="px-5 py-3.5 text-right">
+                            <div className="flex items-center justify-end gap-1">
+                              <button
+                                onClick={() => { setEditingRole(r.name); setEditRoleColls([...r.accessible_collections]); }}
+                                title={`Edit role ${r.name}`}
+                                className="text-slate-400 hover:text-brand transition-colors p-1 rounded"
+                              >
+                                <Pencil className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => handleDeleteRole(r.name)}
+                                title={`Delete role ${r.name}`}
+                                className="text-slate-400 hover:text-red-500 transition-colors p-1 rounded"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Collections section */}
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h2 className="font-semibold text-slate-900 flex items-center gap-2">
+                      <FileText className="w-4 h-4 text-slate-500" /> Collections
+                    </h2>
+                    <p className="text-xs text-slate-400 mt-0.5">Define collections and which roles can access them</p>
+                  </div>
+                  <button
+                    onClick={() => setShowNewColl(v => !v)}
+                    className="flex items-center gap-1.5 bg-brand hover:bg-brand-dark text-white text-sm font-medium px-3 py-2 rounded-lg transition"
+                  >
+                    {showNewColl ? <X className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                    {showNewColl ? "Cancel" : "New Collection"}
+                  </button>
+                </div>
+
+                {showNewColl && (
+                  <form
+                    onSubmit={handleCreateCollection}
+                    className="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4"
+                  >
+                    <p className="font-medium text-slate-800 text-sm">Create New Collection</p>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-1">Collection name</label>
+                      <input
+                        type="text"
+                        value={newCollName}
+                        onChange={e => setNewCollName(e.target.value)}
+                        placeholder="e.g. legal"
+                        required
+                        className="w-full max-w-xs px-3 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-brand/30 focus:border-brand"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-slate-600 mb-2">Roles that can access this collection</label>
+                      <div className="flex flex-wrap gap-3">
+                        {rbacRoles.map(r => (
+                          <label key={r.name} className="flex items-center gap-2 cursor-pointer text-sm">
+                            <input
+                              type="checkbox"
+                              checked={newCollRoles.includes(r.name)}
+                              onChange={() => toggleCheckbox(newCollRoles, r.name, setNewCollRoles)}
+                              className="accent-brand"
+                            />
+                            <span className={`text-xs px-2 py-0.5 rounded-full font-medium capitalize ${badgeFor(ROLE_BADGE, r.name)}`}>
+                              {r.name.replace(/_/g, " ")}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="submit"
+                        disabled={creatingColl}
+                        className="bg-brand hover:bg-brand-dark disabled:opacity-60 text-white text-sm font-medium px-4 py-2 rounded-lg transition"
+                      >
+                        {creatingColl ? "Creating…" : "Create Collection"}
+                      </button>
+                    </div>
+                  </form>
+                )}
+
+                <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="border-b border-slate-100 bg-slate-50">
+                        <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Collection</th>
+                        <th className="text-left px-5 py-3 text-xs font-semibold text-slate-500 uppercase tracking-wider">Accessible By</th>
+                        <th className="px-5 py-3" />
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {rbacCollections.length === 0 ? (
+                        <tr>
+                          <td colSpan={3} className="px-5 py-8 text-center text-slate-400 text-xs">No collections defined.</td>
+                        </tr>
+                      ) : rbacCollections.map(c => c.name === editingColl ? (
+                        <tr key={c.name} className="bg-brand-light/30">
+                          <td className="px-5 py-3.5">
+                            <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${badgeFor(COLL_BADGE, c.name)}`}>
+                              {c.name}
+                            </span>
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <div className="flex flex-wrap gap-3">
+                              {rbacRoles.map(r => (
+                                <label key={r.name} className="flex items-center gap-1.5 cursor-pointer">
+                                  <input
+                                    type="checkbox"
+                                    checked={editCollRoles.includes(r.name)}
+                                    onChange={() => toggleCheckbox(editCollRoles, r.name, setEditCollRoles)}
+                                    className="accent-brand"
+                                  />
+                                  <span className={`text-xs px-2 py-0.5 rounded-full font-medium capitalize ${badgeFor(ROLE_BADGE, r.name)}`}>
+                                    {r.name.replace(/_/g, " ")}
+                                  </span>
+                                </label>
+                              ))}
+                            </div>
+                          </td>
+                          <td className="px-5 py-3.5 text-right">
+                            <div className="flex items-center justify-end gap-2">
+                              <button
+                                onClick={handleUpdateCollection}
+                                disabled={savingColl}
+                                className="text-xs bg-brand hover:bg-brand-dark text-white px-3 py-1.5 rounded-lg transition disabled:opacity-60"
+                              >
+                                {savingColl ? "Saving…" : "Save"}
+                              </button>
+                              <button
+                                onClick={() => setEditingColl(null)}
+                                className="text-xs text-slate-500 hover:text-slate-700 px-3 py-1.5 rounded-lg border border-slate-200 bg-white transition"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ) : (
+                        <tr key={c.name} className="hover:bg-slate-50 transition-colors">
+                          <td className="px-5 py-3.5">
+                            <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${badgeFor(COLL_BADGE, c.name)}`}>
+                              {c.name}
+                            </span>
+                          </td>
+                          <td className="px-5 py-3.5">
+                            <div className="flex flex-wrap gap-1">
+                              {c.accessible_by_roles.length === 0
+                                ? <span className="text-xs text-slate-400 italic">none</span>
+                                : c.accessible_by_roles.map(r => (
+                                  <span key={r} className={`text-xs px-2 py-0.5 rounded-full font-medium capitalize ${badgeFor(ROLE_BADGE, r)}`}>{r.replace(/_/g, " ")}</span>
+                                ))
+                              }
+                            </div>
+                          </td>
+                          <td className="px-5 py-3.5 text-right">
+                            <div className="flex items-center justify-end gap-1">
+                              <button
+                                onClick={() => { setEditingColl(c.name); setEditCollRoles([...c.accessible_by_roles]); }}
+                                title={`Edit collection ${c.name}`}
+                                className="text-slate-400 hover:text-brand transition-colors p-1 rounded"
+                              >
+                                <Pencil className="w-4 h-4" />
+                              </button>
+                              <button
+                                onClick={() => handleDeleteCollection(c.name)}
+                                title={`Delete collection ${c.name}`}
+                                className="text-slate-400 hover:text-red-500 transition-colors p-1 rounded"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
             </div>
           )}
         </div>

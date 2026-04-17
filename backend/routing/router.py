@@ -3,7 +3,7 @@ import logging
 from semantic_router import SemanticRouter
 from semantic_router.encoders import FastEmbedEncoder
 
-from backend.ingestion.config import ROLE_ACCESSIBLE_COLLECTIONS
+from backend.api.auth import get_role_accessible_collections
 from backend.routing.routes import ALL_ROUTES
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [ROUTER] %(message)s")
@@ -38,13 +38,15 @@ def route_query(query: str, user_role: str) -> dict:
 
     _log.info("query=%r role=%s route=%s", query, user_role, route_name)
 
+    role_collections = get_role_accessible_collections()
+
     # No route matched — fall back to all accessible collections
     if route_name is None or route_name == "cross_department_route":
-        accessible = ROLE_ACCESSIBLE_COLLECTIONS[user_role]
+        accessible = role_collections.get(user_role, [])
         return {"route": route_name, "collections": accessible, "allowed": True, "message": None}
 
     targeted = _ROUTE_COLLECTIONS[route_name]           # e.g. ["finance"]
-    accessible = set(ROLE_ACCESSIBLE_COLLECTIONS[user_role])
+    accessible = set(role_collections.get(user_role, []))
     allowed_targets = [c for c in targeted if c in accessible]
 
     if not allowed_targets:
